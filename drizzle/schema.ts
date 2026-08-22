@@ -82,10 +82,25 @@ export const clients = mysqlTable("clients", {
   category: mysqlEnum("category", ["cliente_externo", "membro_consumo", "afiliado", "lead"]).notNull(),
   status: mysqlEnum("status", ["active", "at_risk", "inactive"]).default("active").notNull(),
   lastPurchaseAt: timestamp("lastPurchaseAt"),
+  purchaseCount: int("purchaseCount").default(0).notNull(),
+  averagePurchaseIntervalDays: decimal("averagePurchaseIntervalDays", { precision: 10, scale: 2 }),
   consentMarketing: mysqlEnum("consentMarketing", ["yes", "no"]).default("no").notNull(),
   notes: text("notes"),
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, table => ({ clientIdx: index("clients_org_status_idx").on(table.organizationId, table.status) }));
+
+export const clientFollowUps = mysqlTable("client_follow_ups", {
+  id: int("id").autoincrement().primaryKey(),
+  organizationId: int("organizationId").notNull(),
+  unitId: int("unitId"),
+  clientId: int("clientId").notNull(),
+  lastInteractionAt: timestamp("lastInteractionAt"),
+  nextActionAt: timestamp("nextActionAt"),
+  nextAction: varchar("nextAction", { length: 180 }).notNull(),
+  status: mysqlEnum("status", ["open", "done", "cancelled"]).default("open").notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({ followUpIdx: index("followups_client_status_idx").on(table.clientId, table.status) }));
 
 export const sales = mysqlTable("sales", {
   id: int("id").autoincrement().primaryKey(),

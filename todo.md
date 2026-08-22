@@ -42,7 +42,11 @@
 - [x] Modelar itens de compra e criar fluxo explícito de conferência humana antes da aprovação final (itens podem ser cadastrados manualmente após upload)
 - [ ] Adicionar testes Vitest de acesso negado, restrições por papel e aprovação sem revisão
 - [ ] Adicionar testes de procedures reais para createSale, createPurchaseDocument, reviewPurchaseItem e approvePurchase
-- [ ] Implementar cálculo persistido de recorrência, intervalo entre compras e status em risco/inativo
-- [ ] Implementar fluxo persistido de retornos/follow-up com última interação e próxima ação
+- [x] Implementar cálculo persistido de recorrência, intervalo entre compras e status em risco/inativo
+- [x] Implementar fluxo persistido de retornos/follow-up com última interação e próxima ação
 - [x] Implementar consulta de auditoria na interface com filtros por entidade, ação e data
 - [ ] Ampliar exportação CSV para estoque, clientes, compras, caixa e equipe
+- [x] Persistir status de risco/inatividade do cliente no banco e cobrir a regra com teste
+- [x] Materializar métricas de recorrência por cliente em estrutura persistida
+- [x] Conectar updateFollowUp à UI para editar, concluir, cancelar e registrar última interação
+- [ ] Exibir estados de loading/erro/sucesso no card de follow-ups e validar fluxo completo

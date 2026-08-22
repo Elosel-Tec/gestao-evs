@@ -7,9 +7,10 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { storagePut } from "./storage";
-import { auditLogs, clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, units } from "../drizzle/schema";
+import { auditLogs, clientFollowUps, clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, units } from "../drizzle/schema";
 import { processamento_papelPermitido, type EvsRole } from "../shared/access";
 import { processamento_alocarLotes } from "../shared/inventory";
+import { calcularIntervaloMedio, calcularStatusRisco } from "../shared/recurrence";
 
 const unitInput = z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive() });
 const money = z.number().finite().nonnegative();
@@ -72,6 +73,41 @@ export const appRouter = router({
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
       if (!db) return [];
       return db.select().from(clients).where(and(eq(clients.organizationId, input.organizationId), sql`(${clients.unitId} = ${input.unitId} OR ${clients.unitId} IS NULL)`)).orderBy(desc(clients.createdAt)).limit(100);
+    }),
+    clientInsights: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
+      if (!db) return [];
+      const clientRows = await db.select().from(clients).where(and(eq(clients.organizationId, input.organizationId), sql`(${clients.unitId} = ${input.unitId} OR ${clients.unitId} IS NULL)`)).limit(200);
+      const salesRows = await db.select({ clientId: sales.clientId, createdAt: sales.createdAt }).from(sales).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId), eq(sales.status, "paid"), sql`${sales.clientId} IS NOT NULL`)).orderBy(asc(sales.createdAt));
+      const byClient = new Map<number, Date[]>();
+      for (const sale of salesRows) { if (sale.clientId) byClient.set(sale.clientId, [...(byClient.get(sale.clientId) ?? []), sale.createdAt]); }
+      const now = Date.now();
+      return Promise.all(clientRows.map(async client => { const dates = byClient.get(client.id) ?? []; const averageIntervalDays = calcularIntervaloMedio(dates); const daysSinceLastPurchase = dates.length ? Math.floor((now - dates[dates.length - 1]!.getTime()) / 86400000) : null; const riskStatus = calcularStatusRisco(daysSinceLastPurchase, client.status); if (dates.length !== client.purchaseCount || (averageIntervalDays !== null && Math.abs(Number(client.averagePurchaseIntervalDays ?? 0) - averageIntervalDays) > 0.01) || client.status !== riskStatus) await db.update(clients).set({ purchaseCount: dates.length, averagePurchaseIntervalDays: averageIntervalDays === null ? null : averageIntervalDays.toFixed(2), status: riskStatus }).where(eq(clients.id, client.id)); return { ...client, purchaseCount: dates.length, averageIntervalDays, daysSinceLastPurchase, riskStatus }; }));
+    }),
+    followUps: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
+      if (!db) return [];
+      return db.select({ followUp: clientFollowUps, clientName: clients.name, clientStatus: clients.status, lastPurchaseAt: clients.lastPurchaseAt }).from(clientFollowUps).innerJoin(clients, eq(clientFollowUps.clientId, clients.id)).where(and(eq(clientFollowUps.organizationId, input.organizationId), sql`(${clientFollowUps.unitId} = ${input.unitId} OR ${clientFollowUps.unitId} IS NULL)`)).orderBy(asc(clientFollowUps.nextActionAt)).limit(100);
+    }),
+    createFollowUp: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), clientId: z.number().int().positive(), nextAction: z.string().min(2).max(180), nextActionAt: z.coerce.date().optional(), notes: z.string().max(500).optional() })).mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor", "atendente", "distribuidor", "consultor"]);
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const client = await db.select({ id: clients.id }).from(clients).where(and(eq(clients.id, input.clientId), eq(clients.organizationId, input.organizationId), sql`(${clients.unitId} = ${input.unitId} OR ${clients.unitId} IS NULL)`)).limit(1);
+      if (!client[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Cliente não encontrado nesta unidade" });
+      const result = await db.insert(clientFollowUps).values({ organizationId: input.organizationId, unitId: input.unitId, clientId: input.clientId, lastInteractionAt: new Date(), nextActionAt: input.nextActionAt ?? null, nextAction: input.nextAction, notes: input.notes ?? null });
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "create", "client_follow_up", Number(result[0].insertId), { clientId: input.clientId });
+      return { id: result[0].insertId };
+    }),
+    updateFollowUp: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), followUpId: z.number().int().positive(), status: z.enum(["open", "done", "cancelled"]).optional(), nextAction: z.string().min(2).max(180).optional(), nextActionAt: z.coerce.date().nullable().optional(), lastInteractionAt: z.coerce.date().nullable().optional(), notes: z.string().max(500).nullable().optional() })).mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor", "atendente", "distribuidor", "consultor"]);
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await db.update(clientFollowUps).set({ status: input.status, nextAction: input.nextAction, nextActionAt: input.nextActionAt, lastInteractionAt: input.lastInteractionAt, notes: input.notes }).where(and(eq(clientFollowUps.id, input.followUpId), eq(clientFollowUps.organizationId, input.organizationId), eq(clientFollowUps.unitId, input.unitId)));
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "update", "client_follow_up", input.followUpId, { status: input.status });
+      return { success: true } as const;
     }),
     purchases: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
       const db = await getDb();
@@ -172,9 +208,16 @@ export const appRouter = router({
           costRows.push({ productId: item.productId, quantity: item.quantity, unitPrice: item.unitPrice, unitCost: Number(lot[0].averageCost) });
         }
         const total = Math.max(0, subtotal - input.discount);
+        const previousClient = input.clientId ? (await tx.select({ lastPurchaseAt: clients.lastPurchaseAt, purchaseCount: clients.purchaseCount, averagePurchaseIntervalDays: clients.averagePurchaseIntervalDays }).from(clients).where(and(eq(clients.id, input.clientId), eq(clients.organizationId, input.organizationId))).limit(1))[0] : undefined;
         const sale = await tx.insert(sales).values({ organizationId: input.organizationId, unitId: input.unitId, clientId: input.clientId ?? null, sellerId: input.sellerId, subtotal: subtotal.toString(), discount: input.discount.toString(), total: total.toString(), paymentMethod: input.paymentMethod, status: "paid" });
         const saleId = Number(sale[0].insertId);
-        if (input.clientId) await tx.update(clients).set({ lastPurchaseAt: new Date(), status: "active" }).where(and(eq(clients.id, input.clientId), eq(clients.organizationId, input.organizationId)));
+        if (input.clientId && previousClient) {
+          const now = new Date();
+          const oldCount = previousClient.purchaseCount ?? 0;
+          const interval = previousClient.lastPurchaseAt ? (now.getTime() - previousClient.lastPurchaseAt.getTime()) / 86400000 : null;
+          const average = interval !== null && oldCount > 0 ? ((Number(previousClient.averagePurchaseIntervalDays ?? 0) * Math.max(0, oldCount - 1)) + interval) / oldCount : previousClient.averagePurchaseIntervalDays;
+          await tx.update(clients).set({ lastPurchaseAt: now, purchaseCount: oldCount + 1, averagePurchaseIntervalDays: average === null ? null : Number(average).toFixed(2), status: "active" }).where(and(eq(clients.id, input.clientId), eq(clients.organizationId, input.organizationId)));
+        }
         for (const item of costRows) {
           const lots = await tx.select().from(inventoryLots).where(and(eq(inventoryLots.unitId, input.unitId), eq(inventoryLots.productId, item.productId), gt(inventoryLots.quantity, "0"))).orderBy(asc(inventoryLots.expiresAt));
           let allocations;
