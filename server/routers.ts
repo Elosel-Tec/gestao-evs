@@ -11,9 +11,11 @@ import { auditLogs, clientFollowUps, clients, expenses, inventoryLots, membershi
 import { processamento_papelPermitido, type EvsRole } from "../shared/access";
 import { processamento_alocarLotes } from "../shared/inventory";
 import { calcularIntervaloMedio, calcularStatusRisco } from "../shared/recurrence";
+import { processamento_compraPodeAprovar } from "../shared/purchases";
 
 const unitInput = z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive() });
 const money = z.number().finite().nonnegative();
+const processamento_csv = (value: unknown) => JSON.stringify(value ?? "");
 
 async function processamento_registrarAuditoria(db: Awaited<ReturnType<typeof getDb>>, userId: number, organizationId: number, unitId: number | null, action: string, entity: string, entityId: number, metadata?: Record<string, unknown>) {
   if (!db) return;
@@ -21,7 +23,7 @@ async function processamento_registrarAuditoria(db: Awaited<ReturnType<typeof ge
   await db.insert(auditLogs).values({ organizationId, unitId, userId, action, entity, entityId, metadata: metadata ? JSON.stringify(metadata) : null });
 }
 
-async function processamento_verificarAcesso(db: Awaited<ReturnType<typeof getDb>>, userId: number, organizationId: number, unitId: number | null, allowedRoles?: EvsRole[]) {
+export async function processamento_verificarAcesso(db: Awaited<ReturnType<typeof getDb>>, userId: number, organizationId: number, unitId: number | null, allowedRoles?: EvsRole[]) {
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
   const rows = await db.select({ role: memberships.role, unitId: memberships.unitId }).from(memberships).where(and(eq(memberships.userId, userId), eq(memberships.organizationId, organizationId), eq(memberships.status, "active")));
   const membership = rows.find(row => unitId === null || row.unitId === null || row.unitId === unitId);
@@ -269,19 +271,33 @@ export const appRouter = router({
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
       return db.select().from(auditLogs).where(and(eq(auditLogs.organizationId, input.organizationId), eq(auditLogs.unitId, input.unitId), input.action ? eq(auditLogs.action, input.action) : sql`1=1`, input.entity ? eq(auditLogs.entity, input.entity) : sql`1=1`, input.from ? gte(auditLogs.createdAt, input.from) : sql`1=1`, input.to ? lte(auditLogs.createdAt, input.to) : sql`1=1`)).orderBy(desc(auditLogs.createdAt)).limit(input.limit);
     }),
-    exportReport: protectedProcedure.input(unitInput.extend({ report: z.enum(["sales", "clients", "expenses", "inventory"]) })).query(async ({ input, ctx }) => {
+    exportReport: protectedProcedure.input(unitInput.extend({ report: z.enum(["sales", "clients", "expenses", "inventory", "purchases", "team"]), from: z.coerce.date().optional(), to: z.coerce.date().optional() })).query(async ({ input, ctx }) => {
       const db = await getDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       if (input.report === "sales") {
-        const rows = await db.select({ id: sales.id, total: sales.total, paymentMethod: sales.paymentMethod, status: sales.status, createdAt: sales.createdAt }).from(sales).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId))).orderBy(desc(sales.createdAt));
-        return { filename: `vendas-${input.unitId}.csv`, csv: ["id,total,paymentMethod,status,createdAt", ...rows.map(row => [row.id, row.total, row.paymentMethod, row.status, row.createdAt?.toISOString() ?? ""].join(","))].join("\\n") };
+        const rows = await db.select({ id: sales.id, clientId: sales.clientId, total: sales.total, paymentMethod: sales.paymentMethod, status: sales.status, createdAt: sales.createdAt }).from(sales).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId), input.from ? gte(sales.createdAt, input.from) : sql`1=1`, input.to ? lte(sales.createdAt, input.to) : sql`1=1`)).orderBy(desc(sales.createdAt));
+        return { filename: `vendas-${input.unitId}.csv`, csv: ["id,clientId,total,paymentMethod,status,createdAt", ...rows.map(row => [row.id, row.clientId ?? "", row.total, row.paymentMethod, row.status, processamento_csv(row.createdAt?.toISOString() ?? "")].join(","))].join("\\n") };
       }
       if (input.report === "clients") {
-        const rows = await db.select({ id: clients.id, name: clients.name, category: clients.category, status: clients.status, lastPurchaseAt: clients.lastPurchaseAt }).from(clients).where(and(eq(clients.organizationId, input.organizationId), sql`(${clients.unitId} = ${input.unitId} OR ${clients.unitId} IS NULL)`)).orderBy(desc(clients.createdAt));
-        return { filename: `clientes-${input.unitId}.csv`, csv: ["id,name,category,status,lastPurchaseAt", ...rows.map(row => [row.id, JSON.stringify(row.name), row.category, row.status, row.lastPurchaseAt?.toISOString() ?? ""].join(","))].join("\\n") };
+        const rows = await db.select({ id: clients.id, name: clients.name, category: clients.category, status: clients.status, purchaseCount: clients.purchaseCount, averagePurchaseIntervalDays: clients.averagePurchaseIntervalDays, lastPurchaseAt: clients.lastPurchaseAt }).from(clients).where(and(eq(clients.organizationId, input.organizationId), sql`(${clients.unitId} = ${input.unitId} OR ${clients.unitId} IS NULL)`, input.from ? gte(clients.createdAt, input.from) : sql`1=1`, input.to ? lte(clients.createdAt, input.to) : sql`1=1`)).orderBy(desc(clients.createdAt));
+        return { filename: `clientes-${input.unitId}.csv`, csv: ["id,name,category,status,purchaseCount,averagePurchaseIntervalDays,lastPurchaseAt", ...rows.map(row => [row.id, processamento_csv(row.name), row.category, row.status, row.purchaseCount, row.averagePurchaseIntervalDays ?? "", processamento_csv(row.lastPurchaseAt?.toISOString() ?? "")].join(","))].join("\\n") };
       }
-      return { filename: `${input.report}-${input.unitId}.csv`, csv: "" };
+      if (input.report === "expenses") {
+        const rows = await db.select().from(expenses).where(and(eq(expenses.organizationId, input.organizationId), eq(expenses.unitId, input.unitId), input.from ? gte(expenses.createdAt, input.from) : sql`1=1`, input.to ? lte(expenses.createdAt, input.to) : sql`1=1`)).orderBy(desc(expenses.createdAt));
+        return { filename: `caixa-${input.unitId}.csv`, csv: ["id,category,description,amount,dueAt,paidAt,status,createdAt", ...rows.map(row => [row.id, processamento_csv(row.category), processamento_csv(row.description), row.amount, processamento_csv(row.dueAt?.toISOString() ?? ""), processamento_csv(row.paidAt?.toISOString() ?? ""), row.status, processamento_csv(row.createdAt.toISOString())].join(","))].join("\\n") };
+      }
+      if (input.report === "inventory") {
+        const rows = await db.select({ lot: inventoryLots, productName: products.name, sku: products.sku }).from(inventoryLots).innerJoin(products, eq(inventoryLots.productId, products.id)).where(and(eq(inventoryLots.unitId, input.unitId), eq(products.organizationId, input.organizationId), input.from ? gte(inventoryLots.createdAt, input.from) : sql`1=1`, input.to ? lte(inventoryLots.createdAt, input.to) : sql`1=1`)).orderBy(asc(products.name));
+        return { filename: `estoque-${input.unitId}.csv`, csv: ["lotId,product,sku,quantity,averageCost,lotCode,expiresAt", ...rows.map(row => [row.lot.id, processamento_csv(row.productName), processamento_csv(row.sku), row.lot.quantity, row.lot.averageCost, processamento_csv(row.lot.lotCode ?? ""), processamento_csv(row.lot.expiresAt?.toISOString() ?? "")].join(","))].join("\\n") };
+      }
+      if (input.report === "purchases") {
+        const rows = await db.select({ id: purchaseDocuments.id, documentNumber: purchaseDocuments.documentNumber, status: purchaseDocuments.status, total: purchaseDocuments.total, createdAt: purchaseDocuments.createdAt }).from(purchaseDocuments).where(and(eq(purchaseDocuments.organizationId, input.organizationId), eq(purchaseDocuments.unitId, input.unitId), input.from ? gte(purchaseDocuments.createdAt, input.from) : sql`1=1`, input.to ? lte(purchaseDocuments.createdAt, input.to) : sql`1=1`)).orderBy(desc(purchaseDocuments.createdAt));
+        return { filename: `compras-${input.unitId}.csv`, csv: ["id,documentNumber,status,total,createdAt", ...rows.map(row => [row.id, processamento_csv(row.documentNumber ?? ""), row.status, row.total, processamento_csv(row.createdAt.toISOString())].join(","))].join("\\n") };
+      }
+      const { users } = await import("../drizzle/schema");
+      const rows = await db.select({ userId: memberships.userId, name: users.name, email: users.email, role: memberships.role, status: memberships.status }).from(memberships).innerJoin(users, eq(memberships.userId, users.id)).where(and(eq(memberships.organizationId, input.organizationId), sql`(${memberships.unitId} = ${input.unitId} OR ${memberships.unitId} IS NULL)`)).orderBy(asc(users.name));
+      return { filename: `equipe-${input.unitId}.csv`, csv: ["userId,name,email,role,status", ...rows.map(row => [row.userId, processamento_csv(row.name ?? ""), processamento_csv(row.email ?? ""), row.role, row.status].join(","))].join("\\n") };
     }),
     approvePurchase: protectedProcedure.input(z.object({ purchaseId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
       const db = await getDb();
@@ -290,7 +306,7 @@ export const appRouter = router({
       if (!pending[0] || pending[0].status !== "review") throw new Error("A compra precisa estar em conferência antes da aprovação");
       await processamento_verificarAcesso(db, ctx.user.id, pending[0].organizationId, pending[0].unitId, ["gestor"]);
       const items = await db.select().from(purchaseItems).where(eq(purchaseItems.purchaseDocumentId, input.purchaseId));
-      if (items.length === 0 || items.some(item => item.reviewed !== "yes" || !item.productId || !item.quantityConfirmed || !item.unitCostConfirmed)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Todos os itens precisam de produto, quantidade e custo confirmados" });
+      if (!processamento_compraPodeAprovar(items)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Todos os itens precisam de produto, quantidade e custo confirmados" });
       await db.transaction(async tx => {
         for (const item of items) {
           const lot = await tx.insert(inventoryLots).values({ unitId: pending[0].unitId, productId: item.productId!, quantity: item.quantityConfirmed!, averageCost: item.unitCostConfirmed!, lotCode: pending[0].documentNumber ?? `NF-${input.purchaseId}`, expiresAt: null });

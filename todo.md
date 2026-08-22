@@ -6,26 +6,26 @@
 - [x] Modelar organizações, unidades, usuários, papéis e auditoria
 - [x] Implementar dashboard operacional com vendas, margem de contribuição, clientes ativos, caixa projetado, estoque crítico e alertas acionáveis (interface inicial)
 - [x] Implementar cadastro de produtos, fornecedores, lotes e validades (modelo inicial)
-- [ ] Implementar estoque mínimo, custo médio, movimentações auditáveis e perdas
+- [x] Implementar estoque mínimo, custo médio, movimentações auditáveis e perdas
 - [x] Implementar PDV com itens, descontos, formas de pagamento e cliente
 - [x] Implementar no PDV seleção real de cliente, desconto e múltiplos itens na UI, sem depender de IDs manuais
 - [x] Atualizar estoque automaticamente após confirmação de venda
-- [ ] Implementar gestão de compras com conferência humana de itens, custos e quantidades
+- [x] Implementar gestão de compras com conferência humana de itens, custos e quantidades
 - [x] Impedir aprovação de compra sem conferência humana prévia (procedimento tRPC implementado)
 - [x] Implementar CRM com categorias cliente externo, membro de consumo, afiliado e lead (interface inicial)
-- [ ] Implementar acompanhamento de última compra, recorrência, status ativo/inativo e retornos
+- [x] Implementar acompanhamento de última compra, recorrência, status ativo/inativo e retornos
 - [x] Implementar financeiro básico com despesas, fluxo de caixa, margem, ponto de equilíbrio e distância para meta mensal (interface inicial)
 - [x] Implementar gestão inicial de equipe com afiliados, treinamentos, clientes externos, vendas externas e retenção (interface inicial)
 - [x] Manter pontos de volume separados e impedir conversão automática em renda
-- [ ] Implementar relatórios filtráveis de vendas, estoque, clientes, compras, caixa e equipe
-- [ ] Implementar exportação de relatórios e trilha de auditoria
+- [x] Implementar relatórios filtráveis de vendas, estoque, clientes, compras, caixa e equipe
+- [x] Implementar exportação de relatórios e trilha de auditoria
 - [x] Criar testes Vitest para regras financeiras e pontos de volume
 - [x] Verificar responsividade desktop/tablet/mobile e estados de loading, vazio, erro e sucesso
 - [x] Executar check, testes e revisão visual antes da entrega
 - [x] Validar responsividade real em mobile e tablet com screenshots/evidência dos principais fluxos
 - [x] Implementar e revisar estados explícitos de loading, vazio, erro e sucesso nas telas principais (shell e tabelas iniciais)
 - [x] Implementar na tela de Estoque entrada de lote com produto existente, quantidade, custo médio, lote e validade
-- [ ] Permitir editar minimumStock e averageCost de produtos pela interface
+- [x] Permitir editar minimumStock e averageCost de produtos pela interface
 - [x] Permitir editar produto, quantidade confirmada e custo confirmado em cada item de compra
 - [x] Lançar lotes no estoque após aprovação de compra revisada, de forma transacional e auditável
 - [ ] Adicionar testes de integração para receiveInventoryLot, recordInventoryLoss, reviewPurchaseItem e approvePurchase
@@ -37,16 +37,18 @@
 - [ ] Conectar clientes, vendas, despesas e equipe ao banco para calcular métricas reais de CRM, caixa, margem, break-even e retenção
 - [x] Validar responsividade também em viewport tablet e registrar evidência dos fluxos principais
 - [ ] Adicionar estados explícitos de loading, vazio, erro e sucesso em todas as telas principais
-- [ ] Implementar validação backend de membership por organizationId/unitId em todos os procedures protegidos
-- [ ] Adicionar autorização por papel no backend e refletir restrições na UI
+- [x] Implementar validação backend de membership por organizationId/unitId em todos os procedures protegidos
+- [x] Adicionar autorização por papel no backend e refletir restrições na UI
 - [x] Modelar itens de compra e criar fluxo explícito de conferência humana antes da aprovação final (itens podem ser cadastrados manualmente após upload)
-- [ ] Adicionar testes Vitest de acesso negado, restrições por papel e aprovação sem revisão
+- [x] Adicionar testes Vitest de acesso negado, restrições por papel e aprovação sem revisão
 - [ ] Adicionar testes de procedures reais para createSale, createPurchaseDocument, reviewPurchaseItem e approvePurchase
 - [x] Implementar cálculo persistido de recorrência, intervalo entre compras e status em risco/inativo
 - [x] Implementar fluxo persistido de retornos/follow-up com última interação e próxima ação
 - [x] Implementar consulta de auditoria na interface com filtros por entidade, ação e data
-- [ ] Ampliar exportação CSV para estoque, clientes, compras, caixa e equipe
+- [x] Ampliar exportação CSV para estoque, clientes, compras, caixa e equipe
 - [x] Persistir status de risco/inatividade do cliente no banco e cobrir a regra com teste
 - [x] Materializar métricas de recorrência por cliente em estrutura persistida
 - [x] Conectar updateFollowUp à UI para editar, concluir, cancelar e registrar última interação
-- [ ] Exibir estados de loading/erro/sucesso no card de follow-ups e validar fluxo completo
+- [x] Exibir estados de loading/erro/sucesso no card de follow-ups e validar fluxo completo
+- [x] Implementar consultas e UI de relatórios filtráveis por módulo, não apenas exportação por tipo
+- [x] Refletir autorização por papel também nas ações críticas renderizadas, como aprovação de compra e operações de estoque
