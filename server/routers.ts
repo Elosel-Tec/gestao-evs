@@ -49,14 +49,17 @@ export const appRouter = router({
       const db = await getDb();
       if (!db) return { sales: 0, clients: 0, stockCritical: 0, expenses: 0, recentSales: [], alerts: [] };
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
-      const [salesTotal, clientsTotal, stockCritical, expensesTotal, recentSales] = await Promise.all([
+      const [salesTotal, clientsTotal, stockCritical, expensesTotal, recentSales, marginRows] = await Promise.all([
         db.select({ total: sql<string>`coalesce(sum(${sales.total}), 0)` }).from(sales).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId), eq(sales.status, "paid"))),
         db.select({ total: sql<number>`count(*)` }).from(clients).where(and(eq(clients.organizationId, input.organizationId), eq(clients.status, "active"))),
         db.select({ total: sql<number>`count(*)` }).from(inventoryLots).innerJoin(products, eq(inventoryLots.productId, products.id)).where(and(eq(inventoryLots.unitId, input.unitId), sql`${inventoryLots.quantity} <= ${products.minimumStock}`)),
         db.select({ total: sql<string>`coalesce(sum(${expenses.amount}), 0)` }).from(expenses).where(and(eq(expenses.organizationId, input.organizationId), eq(expenses.unitId, input.unitId), eq(expenses.status, "planned"))),
         db.select({ id: sales.id, total: sales.total, paymentMethod: sales.paymentMethod, createdAt: sales.createdAt }).from(sales).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId))).orderBy(desc(sales.createdAt)).limit(8),
+        db.select({ revenue: sql<string>`coalesce(sum(${saleItems.quantity} * ${saleItems.unitPrice}), 0)`, cost: sql<string>`coalesce(sum(${saleItems.quantity} * ${saleItems.unitCost}), 0)` }).from(saleItems).innerJoin(sales, eq(saleItems.saleId, sales.id)).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId), eq(sales.status, "paid"))),
       ]);
-      return { sales: Number(salesTotal[0]?.total ?? 0), clients: Number(clientsTotal[0]?.total ?? 0), stockCritical: Number(stockCritical[0]?.total ?? 0), expenses: Number(expensesTotal[0]?.total ?? 0), recentSales, alerts: [] };
+      const revenue = Number(marginRows[0]?.revenue ?? 0);
+      const cost = Number(marginRows[0]?.cost ?? 0);
+      return { sales: Number(salesTotal[0]?.total ?? 0), clients: Number(clientsTotal[0]?.total ?? 0), stockCritical: Number(stockCritical[0]?.total ?? 0), expenses: Number(expensesTotal[0]?.total ?? 0), contributionMargin: revenue > 0 ? (revenue - cost) / revenue : 0, recentSales, alerts: [] };
     }),
     products: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
       const db = await getDb();
@@ -151,6 +154,7 @@ export const appRouter = router({
         const total = Math.max(0, subtotal - input.discount);
         const sale = await tx.insert(sales).values({ organizationId: input.organizationId, unitId: input.unitId, clientId: input.clientId ?? null, sellerId: input.sellerId, subtotal: subtotal.toString(), discount: input.discount.toString(), total: total.toString(), paymentMethod: input.paymentMethod, status: "paid" });
         const saleId = Number(sale[0].insertId);
+        if (input.clientId) await tx.update(clients).set({ lastPurchaseAt: new Date(), status: "active" }).where(and(eq(clients.id, input.clientId), eq(clients.organizationId, input.organizationId)));
         for (const item of costRows) {
           const lots = await tx.select().from(inventoryLots).where(and(eq(inventoryLots.unitId, input.unitId), eq(inventoryLots.productId, item.productId), gt(inventoryLots.quantity, "0"))).orderBy(asc(inventoryLots.expiresAt));
           let allocations;
