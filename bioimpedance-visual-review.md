@@ -1,0 +1,3 @@
+# Revisão visual — Bioimpedância
+
+A tela de Clientes foi verificada em desktop (1280×720) e mobile (375×812). O card de Bioimpedância aparece integrado ao módulo existente, com aviso informativo de que os dados não substituem avaliação profissional, seleção de cliente, data, peso obrigatório, métricas opcionais, observações e botão de registro. Em mobile, os campos quebram em múltiplas linhas dentro do card sem overflow horizontal perceptível; o histórico fica preparado para rolagem horizontal em telas estreitas. Na sessão autenticada usada para a revisão, a consulta da unidade exibiu estado de erro/autorização e o estado vazio foi mantido sem dados fictícios.

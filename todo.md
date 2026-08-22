@@ -66,3 +66,8 @@
 - [x] Limpar estados editingLotId/editingProductId ao cancelar e ao alternar entre edições
 - [x] Aplicar getRequiredDb também às queries clients e followUps
 - [x] Limpar editingProductId ao iniciar edição de lote
+- [x] Criar tabela persistida de avaliações de bioimpedância vinculada a cliente, organização e unidade
+- [x] Implementar procedures protegidos para cadastrar, listar e acompanhar evolução de bioimpedância
+- [x] Adicionar UI de cadastro e histórico/evolução na tela de Clientes
+- [x] Cobrir permissões, auditoria, validações e estados de loading/erro/vazio com Vitest e revisão visual
+- [x] Verificar em teste que o cadastro de bioimpedância registra audit_logs com entidade e cliente corretos

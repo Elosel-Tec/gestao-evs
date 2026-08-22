@@ -102,6 +102,25 @@ export const clientFollowUps = mysqlTable("client_follow_ups", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, table => ({ followUpIdx: index("followups_client_status_idx").on(table.clientId, table.status) }));
 
+export const bioimpedanceAssessments = mysqlTable("bioimpedance_assessments", {
+  id: int("id").autoincrement().primaryKey(),
+  organizationId: int("organizationId").notNull(),
+  unitId: int("unitId").notNull(),
+  clientId: int("clientId").notNull(),
+  measuredBy: int("measuredBy").notNull(),
+  measuredAt: timestamp("measuredAt").notNull(),
+  weightKg: decimal("weightKg", { precision: 7, scale: 2 }).notNull(),
+  bodyFatPct: decimal("bodyFatPct", { precision: 5, scale: 2 }),
+  muscleMassKg: decimal("muscleMassKg", { precision: 7, scale: 2 }),
+  visceralFatLevel: decimal("visceralFatLevel", { precision: 5, scale: 2 }),
+  bmi: decimal("bmi", { precision: 5, scale: 2 }),
+  waterPct: decimal("waterPct", { precision: 5, scale: 2 }),
+  basalMetabolicRate: decimal("basalMetabolicRate", { precision: 8, scale: 2 }),
+  waistCm: decimal("waistCm", { precision: 6, scale: 2 }),
+  notes: text("notes"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, table => ({ assessmentClientIdx: index("bioimpedance_client_date_idx").on(table.clientId, table.measuredAt), assessmentUnitIdx: index("bioimpedance_unit_date_idx").on(table.unitId, table.measuredAt) }));
+
 export const sales = mysqlTable("sales", {
   id: int("id").autoincrement().primaryKey(),
   organizationId: int("organizationId").notNull(),

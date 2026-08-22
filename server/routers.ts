@@ -7,7 +7,7 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getDb, getRequiredDb } from "./db";
 import { storagePut } from "./storage";
-import { auditLogs, clientFollowUps, clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, suppliers, units } from "../drizzle/schema";
+import { auditLogs, bioimpedanceAssessments, clientFollowUps, clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, suppliers, units } from "../drizzle/schema";
 import { processamento_papelPermitido, type EvsRole } from "../shared/access";
 import { processamento_alocarLotes } from "../shared/inventory";
 import { calcularIntervaloMedio, calcularStatusRisco } from "../shared/recurrence";
@@ -143,6 +143,23 @@ export const appRouter = router({
       await db.update(clientFollowUps).set({ status: input.status, nextAction: input.nextAction, nextActionAt: input.nextActionAt, lastInteractionAt: input.lastInteractionAt, notes: input.notes }).where(and(eq(clientFollowUps.id, input.followUpId), eq(clientFollowUps.organizationId, input.organizationId), eq(clientFollowUps.unitId, input.unitId)));
       await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "update", "client_follow_up", input.followUpId, { status: input.status });
       return { success: true } as const;
+    }),
+    bioimpedanceHistory: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), clientId: z.number().int().positive() })).query(async ({ input, ctx }) => {
+      const db = await getRequiredDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
+      const client = await db.select({ id: clients.id }).from(clients).where(and(eq(clients.id, input.clientId), eq(clients.organizationId, input.organizationId), sql`(${clients.unitId} = ${input.unitId} OR ${clients.unitId} IS NULL)`)).limit(1);
+      if (!client[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Cliente não encontrado nesta unidade" });
+      const rows = await db.select().from(bioimpedanceAssessments).where(and(eq(bioimpedanceAssessments.organizationId, input.organizationId), eq(bioimpedanceAssessments.unitId, input.unitId), eq(bioimpedanceAssessments.clientId, input.clientId))).orderBy(desc(bioimpedanceAssessments.measuredAt)).limit(100);
+      return rows.map((row, index) => { const previous = rows[index + 1]; return { ...row, deltaWeightKg: previous ? Number(row.weightKg) - Number(previous.weightKg) : null, deltaBodyFatPct: previous && row.bodyFatPct !== null && previous.bodyFatPct !== null ? Number(row.bodyFatPct) - Number(previous.bodyFatPct) : null, deltaMuscleMassKg: previous && row.muscleMassKg !== null && previous.muscleMassKg !== null ? Number(row.muscleMassKg) - Number(previous.muscleMassKg) : null }; });
+    }),
+    createBioimpedance: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), clientId: z.number().int().positive(), measuredAt: z.coerce.date().optional(), weightKg: z.number().finite().positive(), bodyFatPct: z.number().finite().min(0).max(100).nullable().optional(), muscleMassKg: z.number().finite().nonnegative().nullable().optional(), visceralFatLevel: z.number().finite().nonnegative().nullable().optional(), bmi: z.number().finite().positive().nullable().optional(), waterPct: z.number().finite().min(0).max(100).nullable().optional(), basalMetabolicRate: z.number().finite().positive().nullable().optional(), waistCm: z.number().finite().positive().nullable().optional(), notes: z.string().max(500).nullable().optional() })).mutation(async ({ input, ctx }) => {
+      const db = await getRequiredDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor", "atendente", "consultor"]);
+      const client = await db.select({ id: clients.id }).from(clients).where(and(eq(clients.id, input.clientId), eq(clients.organizationId, input.organizationId), sql`(${clients.unitId} = ${input.unitId} OR ${clients.unitId} IS NULL)`)).limit(1);
+      if (!client[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Cliente não encontrado nesta unidade" });
+      const result = await db.insert(bioimpedanceAssessments).values({ organizationId: input.organizationId, unitId: input.unitId, clientId: input.clientId, measuredBy: ctx.user.id, measuredAt: input.measuredAt ?? new Date(), weightKg: input.weightKg.toFixed(2), bodyFatPct: input.bodyFatPct?.toFixed(2) ?? null, muscleMassKg: input.muscleMassKg?.toFixed(2) ?? null, visceralFatLevel: input.visceralFatLevel?.toFixed(2) ?? null, bmi: input.bmi?.toFixed(2) ?? null, waterPct: input.waterPct?.toFixed(2) ?? null, basalMetabolicRate: input.basalMetabolicRate?.toFixed(2) ?? null, waistCm: input.waistCm?.toFixed(2) ?? null, notes: input.notes ?? null });
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "create", "bioimpedance_assessment", Number(result[0].insertId), { clientId: input.clientId, measuredAt: (input.measuredAt ?? new Date()).toISOString() });
+      return { id: Number(result[0].insertId) };
     }),
     purchases: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
       const db = await getDb();
