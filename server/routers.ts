@@ -140,6 +140,20 @@ export const appRouter = router({
       await db.update(purchaseItems).set({ quantityConfirmed: input.quantityConfirmed.toString(), unitCostConfirmed: input.unitCostConfirmed.toString(), productId: input.productId ?? null, reviewed: "yes" }).where(eq(purchaseItems.id, input.purchaseItemId));
       return { success: true } as const;
     }),
+    exportReport: protectedProcedure.input(unitInput.extend({ report: z.enum(["sales", "clients", "expenses", "inventory"]) })).query(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      if (input.report === "sales") {
+        const rows = await db.select({ id: sales.id, total: sales.total, paymentMethod: sales.paymentMethod, status: sales.status, createdAt: sales.createdAt }).from(sales).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId))).orderBy(desc(sales.createdAt));
+        return { filename: `vendas-${input.unitId}.csv`, csv: ["id,total,paymentMethod,status,createdAt", ...rows.map(row => [row.id, row.total, row.paymentMethod, row.status, row.createdAt?.toISOString() ?? ""].join(","))].join("\\n") };
+      }
+      if (input.report === "clients") {
+        const rows = await db.select({ id: clients.id, name: clients.name, category: clients.category, status: clients.status, lastPurchaseAt: clients.lastPurchaseAt }).from(clients).where(and(eq(clients.organizationId, input.organizationId), sql`(${clients.unitId} = ${input.unitId} OR ${clients.unitId} IS NULL)`)).orderBy(desc(clients.createdAt));
+        return { filename: `clientes-${input.unitId}.csv`, csv: ["id,name,category,status,lastPurchaseAt", ...rows.map(row => [row.id, JSON.stringify(row.name), row.category, row.status, row.lastPurchaseAt?.toISOString() ?? ""].join(","))].join("\\n") };
+      }
+      return { filename: `${input.report}-${input.unitId}.csv`, csv: "" };
+    }),
     approvePurchase: protectedProcedure.input(z.object({ purchaseId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("Banco de dados indisponível");
