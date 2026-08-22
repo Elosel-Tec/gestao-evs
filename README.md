@@ -1,5 +1,7 @@
 # Gestão EVS
 
+**Repositório público:** [github.com/Elosel-Tec/gestao-evs](https://github.com/Elosel-Tec/gestao-evs)
+
 Plataforma web full-stack para operação de Espaços de Vida Saudável, com vendas, estoque, compras, clientes, equipe, financeiro, auditoria e acompanhamento de bioimpedância.
 
 > **Estado atual:** o projeto executa, por padrão, com React/Vite no frontend, Express/tRPC no backend, Drizzle ORM e MySQL/TiDB, além da autenticação integrada ao ambiente Manus. Este repositório também contém um guia de migração e execução local usando **Node.js + Firebase**, conforme descrito em [`docs/firebase-local.md`](docs/firebase-local.md).

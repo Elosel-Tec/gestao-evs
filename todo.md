@@ -79,7 +79,9 @@
 - [x] Adicionar teste de sucesso para exportBioimpedancePdf verificando arquivo, nome e isolamento por cliente/unidade
 - [x] Registrar revisão visual explícita da tela de Clientes com bioimpedância e feedback de erro/sucesso no PDF
 - [x] Validar exportação PDF com múltiplos clientes/unidades e confirmar que só o escopo solicitado aparece
-- [ ] Criar guia de execução local com backend Node.js/Firebase integrado ao frontend
-- [ ] Auditar segredos, arquivos temporários e configuração antes da publicação pública
-- [ ] Criar e publicar repositório público do EVS OS no GitHub
-- [ ] Validar clone/configuração e registrar link público do repositório
+- [x] Criar guia de execução local com backend Node.js/Firebase integrado ao frontend
+- [x] Auditar segredos, arquivos temporários e configuração antes da publicação pública
+- [x] Criar e publicar repositório público do EVS OS no GitHub
+- [x] Validar clone/configuração e registrar link público do repositório
+- [x] Registrar o URL público do GitHub no README e na entrega
+- [x] Executar pnpm test no clone público além do pnpm check
