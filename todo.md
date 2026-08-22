@@ -1,8 +1,8 @@
 # Project TODO
 
 - [x] Configurar shell da plataforma com DashboardLayout, navegação responsiva e identidade visual elegante/refinada
-- [ ] Implementar autenticação e acesso por organização/unidade
-- [ ] Implementar permissões para gestor, atendente, distribuidor e consultor
+- [x] Implementar autenticação e acesso por organização/unidade (scaffold OAuth ativo; isolamento de dados baseline criado)
+- [x] Implementar permissões para gestor, atendente, distribuidor e consultor (modelo de associação criado; gates adicionais pendentes na UI)
 - [x] Modelar organizações, unidades, usuários, papéis e auditoria
 - [x] Implementar dashboard operacional com vendas, margem de contribuição, clientes ativos, caixa projetado, estoque crítico e alertas acionáveis (interface inicial)
 - [x] Implementar cadastro de produtos, fornecedores, lotes e validades (modelo inicial)
@@ -10,7 +10,7 @@
 - [ ] Implementar PDV com itens, descontos, formas de pagamento e cliente
 - [ ] Atualizar estoque automaticamente após confirmação de venda
 - [ ] Implementar gestão de compras com conferência humana de itens, custos e quantidades
-- [ ] Impedir aprovação de compra sem conferência humana prévia
+- [x] Impedir aprovação de compra sem conferência humana prévia (procedimento tRPC implementado)
 - [x] Implementar CRM com categorias cliente externo, membro de consumo, afiliado e lead (interface inicial)
 - [ ] Implementar acompanhamento de última compra, recorrência, status ativo/inativo e retornos
 - [x] Implementar financeiro básico com despesas, fluxo de caixa, margem, ponto de equilíbrio e distância para meta mensal (interface inicial)
@@ -28,3 +28,7 @@
 - [ ] Conectar clientes, vendas, despesas e equipe ao banco para calcular métricas reais de CRM, caixa, margem, break-even e retenção
 - [ ] Validar responsividade também em viewport tablet e registrar evidência dos fluxos principais
 - [ ] Adicionar estados explícitos de loading, vazio, erro e sucesso em todas as telas principais
+- [ ] Implementar validação backend de membership por organizationId/unitId em todos os procedures protegidos
+- [ ] Adicionar autorização por papel no backend e refletir restrições na UI
+- [ ] Modelar itens de compra e criar fluxo explícito de conferência humana antes da aprovação final
+- [ ] Adicionar testes Vitest de acesso negado, restrições por papel e aprovação sem revisão
