@@ -1,5 +1,5 @@
 import { COOKIE_NAME } from "@shared/const";
-import { and, asc, desc, eq, gt, gte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
@@ -210,11 +210,11 @@ export const appRouter = router({
       await db.update(purchaseItems).set({ quantityConfirmed: input.quantityConfirmed.toString(), unitCostConfirmed: input.unitCostConfirmed.toString(), productId: input.productId ?? null, reviewed: "yes" }).where(eq(purchaseItems.id, input.purchaseItemId));
       return { success: true } as const;
     }),
-    auditLogs: protectedProcedure.input(unitInput.extend({ action: z.string().optional(), entity: z.string().optional(), limit: z.number().int().min(1).max(100).default(50) })).query(async ({ input, ctx }) => {
+    auditLogs: protectedProcedure.input(unitInput.extend({ action: z.string().optional(), entity: z.string().optional(), from: z.coerce.date().optional(), to: z.coerce.date().optional(), limit: z.number().int().min(1).max(100).default(50) })).query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return [];
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
-      return db.select().from(auditLogs).where(and(eq(auditLogs.organizationId, input.organizationId), eq(auditLogs.unitId, input.unitId), input.action ? eq(auditLogs.action, input.action) : sql`1=1`, input.entity ? eq(auditLogs.entity, input.entity) : sql`1=1`)).orderBy(desc(auditLogs.createdAt)).limit(input.limit);
+      return db.select().from(auditLogs).where(and(eq(auditLogs.organizationId, input.organizationId), eq(auditLogs.unitId, input.unitId), input.action ? eq(auditLogs.action, input.action) : sql`1=1`, input.entity ? eq(auditLogs.entity, input.entity) : sql`1=1`, input.from ? gte(auditLogs.createdAt, input.from) : sql`1=1`, input.to ? lte(auditLogs.createdAt, input.to) : sql`1=1`)).orderBy(desc(auditLogs.createdAt)).limit(input.limit);
     }),
     exportReport: protectedProcedure.input(unitInput.extend({ report: z.enum(["sales", "clients", "expenses", "inventory"]) })).query(async ({ input, ctx }) => {
       const db = await getDb();
