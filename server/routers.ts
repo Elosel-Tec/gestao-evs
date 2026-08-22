@@ -104,6 +104,16 @@ export const appRouter = router({
       if (!db) return [];
       return db.select().from(units).where(eq(units.organizationId, input.organizationId)).orderBy(asc(units.name));
     }),
+    receiveInventoryLot: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), productId: z.number().int().positive(), quantity: z.number().positive(), averageCost: money, lotCode: z.string().max(80).optional(), expiresAt: z.coerce.date().optional() })).mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor", "atendente"]);
+      const product = await db.select().from(products).where(and(eq(products.id, input.productId), eq(products.organizationId, input.organizationId))).limit(1);
+      if (!product[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Produto não encontrado nesta organização" });
+      const result = await db.insert(inventoryLots).values({ unitId: input.unitId, productId: input.productId, quantity: input.quantity.toString(), averageCost: input.averageCost.toString(), lotCode: input.lotCode ?? null, expiresAt: input.expiresAt ?? null });
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "receive", "inventory_lot", Number(result[0].insertId), { productId: input.productId, quantity: input.quantity, averageCost: input.averageCost });
+      return { id: result[0].insertId };
+    }),
     recordInventoryLoss: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), lotId: z.number().int().positive(), quantity: z.number().positive(), reason: z.string().min(2).max(180) })).mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
