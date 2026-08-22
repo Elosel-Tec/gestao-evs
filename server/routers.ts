@@ -1,5 +1,5 @@
 import { COOKIE_NAME } from "@shared/const";
-import { and, asc, desc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
@@ -9,6 +9,7 @@ import { getDb } from "./db";
 import { storagePut } from "./storage";
 import { clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, units } from "../drizzle/schema";
 import { processamento_papelPermitido, type EvsRole } from "../shared/access";
+import { processamento_alocarLotes } from "../shared/inventory";
 
 const unitInput = z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive() });
 const money = z.number().finite().nonnegative();
@@ -135,9 +136,17 @@ export const appRouter = router({
         const sale = await tx.insert(sales).values({ organizationId: input.organizationId, unitId: input.unitId, clientId: input.clientId ?? null, sellerId: input.sellerId, subtotal: subtotal.toString(), discount: input.discount.toString(), total: total.toString(), paymentMethod: input.paymentMethod, status: "paid" });
         const saleId = Number(sale[0].insertId);
         for (const item of costRows) {
-          const lot = await tx.select().from(inventoryLots).where(and(eq(inventoryLots.unitId, input.unitId), eq(inventoryLots.productId, item.productId), gt(inventoryLots.quantity, "0"))).orderBy(asc(inventoryLots.expiresAt)).limit(1);
+          const lots = await tx.select().from(inventoryLots).where(and(eq(inventoryLots.unitId, input.unitId), eq(inventoryLots.productId, item.productId), gt(inventoryLots.quantity, "0"))).orderBy(asc(inventoryLots.expiresAt));
+          let allocations;
+          try {
+            allocations = processamento_alocarLotes(lots.map(lot => ({ id: lot.id, quantity: Number(lot.quantity) })), item.quantity);
+          } catch {
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: `Estoque insuficiente para o produto ${item.productId}` });
+          }
           await tx.insert(saleItems).values({ saleId, productId: item.productId, quantity: item.quantity.toString(), unitPrice: item.unitPrice.toString(), unitCost: item.unitCost.toString() });
-          await tx.update(inventoryLots).set({ quantity: sql`${inventoryLots.quantity} - ${item.quantity}` }).where(eq(inventoryLots.id, lot[0].id));
+          for (const allocation of allocations) {
+            await tx.update(inventoryLots).set({ quantity: sql`${inventoryLots.quantity} - ${allocation.quantity}` }).where(and(eq(inventoryLots.id, allocation.id), gte(inventoryLots.quantity, allocation.quantity.toString())));
+          }
         }
         await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "create", "sale", saleId, { total, itemCount: input.items.length });
         return { id: saleId, total };

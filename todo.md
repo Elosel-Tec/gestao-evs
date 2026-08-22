@@ -8,7 +8,7 @@
 - [x] Implementar cadastro de produtos, fornecedores, lotes e validades (modelo inicial)
 - [ ] Implementar estoque mínimo, custo médio, movimentações auditáveis e perdas
 - [ ] Implementar PDV com itens, descontos, formas de pagamento e cliente
-- [ ] Atualizar estoque automaticamente após confirmação de venda
+- [x] Atualizar estoque automaticamente após confirmação de venda
 - [ ] Implementar gestão de compras com conferência humana de itens, custos e quantidades
 - [x] Impedir aprovação de compra sem conferência humana prévia (procedimento tRPC implementado)
 - [x] Implementar CRM com categorias cliente externo, membro de consumo, afiliado e lead (interface inicial)
