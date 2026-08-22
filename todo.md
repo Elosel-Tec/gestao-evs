@@ -24,6 +24,14 @@
 - [x] Executar check, testes e revisão visual antes da entrega
 - [x] Validar responsividade real em mobile e tablet com screenshots/evidência dos principais fluxos
 - [x] Implementar e revisar estados explícitos de loading, vazio, erro e sucesso nas telas principais (shell e tabelas iniciais)
+- [x] Implementar na tela de Estoque entrada de lote com produto existente, quantidade, custo médio, lote e validade
+- [ ] Permitir editar minimumStock e averageCost de produtos pela interface
+- [x] Permitir editar produto, quantidade confirmada e custo confirmado em cada item de compra
+- [x] Lançar lotes no estoque após aprovação de compra revisada, de forma transacional e auditável
+- [ ] Adicionar testes de integração para receiveInventoryLot, recordInventoryLoss, reviewPurchaseItem e approvePurchase
+- [x] Implementar mutation protegida para atualizar produto existente com minimumStock e averageCost
+- [x] Adicionar UI de edição de produto no módulo Estoque com valores atuais e feedback
+- [ ] Adicionar teste de backend para atualização de produto e autorização por organização/papel
 - [ ] Implementar procedures tRPC, helpers de banco e queries reais para dashboard, CRM, financeiro e equipe, removendo dados mockados de Home.tsx
 - [ ] Criar CRUD funcional de produtos, fornecedores, lotes e validades com persistência e telas de cadastro/edição
 - [ ] Conectar clientes, vendas, despesas e equipe ao banco para calcular métricas reais de CRM, caixa, margem, break-even e retenção

@@ -131,6 +131,16 @@ export const appRouter = router({
       const result = await db.insert(products).values({ ...input, category: input.category ?? null, volumePoints: input.volumePoints?.toString() ?? null, salePrice: input.salePrice.toString(), averageCost: input.averageCost.toString(), minimumStock: input.minimumStock.toString() });
       return { id: result[0].insertId };
     }),
+    updateProduct: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), productId: z.number().int().positive(), name: z.string().min(2).max(180), sku: z.string().min(1).max(64), salePrice: money, averageCost: money, minimumStock: z.number().finite().nonnegative() })).mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, null, ["gestor"]);
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const existing = await db.select().from(products).where(and(eq(products.id, input.productId), eq(products.organizationId, input.organizationId))).limit(1);
+      if (!existing[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Produto não encontrado" });
+      await db.update(products).set({ name: input.name, sku: input.sku, salePrice: input.salePrice.toString(), averageCost: input.averageCost.toString(), minimumStock: input.minimumStock.toString() }).where(eq(products.id, input.productId));
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, null, "update", "product", input.productId, { salePrice: input.salePrice, averageCost: input.averageCost, minimumStock: input.minimumStock });
+      return { success: true } as const;
+    }),
     createClient: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive().optional(), name: z.string().min(2).max(160), phone: z.string().max(32).optional(), email: z.string().email().optional(), category: z.enum(["cliente_externo", "membro_consumo", "afiliado", "lead"]), consentMarketing: z.boolean().default(false) })).mutation(async ({ input, ctx }) => {
       const db = await getDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId ?? null, ["gestor", "atendente", "distribuidor", "consultor"]);
@@ -236,10 +246,16 @@ export const appRouter = router({
       const pending = await db.select().from(purchaseDocuments).where(eq(purchaseDocuments.id, input.purchaseId)).limit(1);
       if (!pending[0] || pending[0].status !== "review") throw new Error("A compra precisa estar em conferência antes da aprovação");
       await processamento_verificarAcesso(db, ctx.user.id, pending[0].organizationId, pending[0].unitId, ["gestor"]);
-      const items = await db.select({ reviewed: purchaseItems.reviewed }).from(purchaseItems).where(eq(purchaseItems.purchaseDocumentId, input.purchaseId));
-      if (items.length === 0 || items.some(item => item.reviewed !== "yes")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Todos os itens precisam ser conferidos antes da aprovação" });
-      await db.update(purchaseDocuments).set({ status: "approved", reviewedBy: ctx.user.id, reviewedAt: new Date() }).where(eq(purchaseDocuments.id, input.purchaseId));
-      await processamento_registrarAuditoria(db, ctx.user.id, pending[0].organizationId, pending[0].unitId, "approve", "purchase_document", input.purchaseId, { reviewedItems: items.length });
+      const items = await db.select().from(purchaseItems).where(eq(purchaseItems.purchaseDocumentId, input.purchaseId));
+      if (items.length === 0 || items.some(item => item.reviewed !== "yes" || !item.productId || !item.quantityConfirmed || !item.unitCostConfirmed)) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Todos os itens precisam de produto, quantidade e custo confirmados" });
+      await db.transaction(async tx => {
+        for (const item of items) {
+          const lot = await tx.insert(inventoryLots).values({ unitId: pending[0].unitId, productId: item.productId!, quantity: item.quantityConfirmed!, averageCost: item.unitCostConfirmed!, lotCode: pending[0].documentNumber ?? `NF-${input.purchaseId}`, expiresAt: null });
+          await tx.insert(auditLogs).values({ organizationId: pending[0].organizationId, unitId: pending[0].unitId, userId: ctx.user.id, action: "receive", entity: "inventory_lot", entityId: Number(lot[0].insertId), metadata: JSON.stringify({ purchaseId: input.purchaseId, purchaseItemId: item.id, quantity: item.quantityConfirmed, averageCost: item.unitCostConfirmed }) });
+        }
+        await tx.update(purchaseDocuments).set({ status: "approved", reviewedBy: ctx.user.id, reviewedAt: new Date() }).where(eq(purchaseDocuments.id, input.purchaseId));
+        await tx.insert(auditLogs).values({ organizationId: pending[0].organizationId, unitId: pending[0].unitId, userId: ctx.user.id, action: "approve", entity: "purchase_document", entityId: input.purchaseId, metadata: JSON.stringify({ reviewedItems: items.length, inventoryLotsCreated: items.length }) });
+      });
       return { success: true } as const;
     }),
   }),
