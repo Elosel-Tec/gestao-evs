@@ -4,10 +4,11 @@ import { z } from "zod";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { TRPCError } from "@trpc/server";
+import PDFDocument from "pdfkit";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getDb, getRequiredDb } from "./db";
 import { storagePut } from "./storage";
-import { auditLogs, bioimpedanceAssessments, clientFollowUps, clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, suppliers, units } from "../drizzle/schema";
+import { auditLogs, bioimpedanceAssessmentVersions, bioimpedanceAssessments, clientFollowUps, clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, suppliers, units } from "../drizzle/schema";
 import { processamento_papelPermitido, type EvsRole } from "../shared/access";
 import { processamento_alocarLotes } from "../shared/inventory";
 import { calcularIntervaloMedio, calcularStatusRisco } from "../shared/recurrence";
@@ -17,6 +18,34 @@ import { processamento_compraPodeAprovar } from "../shared/purchases";
 const unitInput = z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive() });
 const money = z.number().finite().nonnegative();
 const processamento_csv = (value: unknown) => JSON.stringify(value ?? "");
+
+async function processamento_gerarRelatorioBioimpedanciaPdf(clientName: string, rows: Array<Record<string, unknown>>, versionsByAssessment: Map<number, number>) {
+  return await new Promise<Buffer>((resolve, reject) => {
+    const document = new PDFDocument({ size: "A4", margin: 42 });
+    const chunks: Buffer[] = [];
+    document.on("data", chunk => chunks.push(Buffer.from(chunk)));
+    document.on("end", () => resolve(Buffer.concat(chunks)));
+    document.on("error", reject);
+    document.fontSize(18).fillColor("#2f5133").text("Histórico de bioimpedância", { align: "left" });
+    document.moveDown(0.25).fontSize(11).fillColor("#4f5f4f").text(`Cliente: ${clientName}`);
+    document.fontSize(8).fillColor("#8a6f4e").text("Relatório informativo. Não substitui avaliação ou orientação profissional de saúde.");
+    document.moveDown(1);
+    document.fontSize(9).fillColor("#2f5133").text("Data | Peso | Gordura | Músculo | Água | IMC | Cintura | Versões", { continued: false });
+    document.moveTo(42, document.y + 4).lineTo(553, document.y + 4).strokeColor("#dfe8db").stroke();
+    document.moveDown(0.4);
+    rows.forEach(row => {
+      if (document.y > 755) document.addPage();
+      const date = row.measuredAt instanceof Date ? row.measuredAt.toLocaleDateString("pt-BR") : new Date(String(row.measuredAt)).toLocaleDateString("pt-BR");
+      const value = (key: string, suffix = "") => row[key] === null || row[key] === undefined ? "—" : `${Number(row[key]).toFixed(1)}${suffix}`;
+      document.fontSize(8).fillColor("#5f705f").text(`${date} | ${value("weightKg", " kg")} | ${value("bodyFatPct", "%")} | ${value("muscleMassKg", " kg")} | ${value("waterPct", "%")} | ${value("bmi")} | ${value("waistCm", " cm")} | ${versionsByAssessment.get(Number(row.id)) ?? 0}`, { width: 511 });
+    });
+    document.moveDown(1);
+    document.fontSize(9).fillColor("#2f5133").text("Observações");
+    rows.forEach(row => { if (row.notes) document.fontSize(8).fillColor("#5f705f").text(`${new Date(String(row.measuredAt)).toLocaleDateString("pt-BR")}: ${String(row.notes)}`); });
+    document.fontSize(8).fillColor("#8a9989").text(`Gerado em ${new Date().toLocaleString("pt-BR")}`, 42, 790, { align: "left" });
+    document.end();
+  });
+}
 
 async function processamento_registrarAuditoria(db: Awaited<ReturnType<typeof getDb>>, userId: number, organizationId: number, unitId: number | null, action: string, entity: string, entityId: number, metadata?: Record<string, unknown>) {
   if (!db) return;
@@ -160,6 +189,35 @@ export const appRouter = router({
       const result = await db.insert(bioimpedanceAssessments).values({ organizationId: input.organizationId, unitId: input.unitId, clientId: input.clientId, measuredBy: ctx.user.id, measuredAt: input.measuredAt ?? new Date(), weightKg: input.weightKg.toFixed(2), bodyFatPct: input.bodyFatPct?.toFixed(2) ?? null, muscleMassKg: input.muscleMassKg?.toFixed(2) ?? null, visceralFatLevel: input.visceralFatLevel?.toFixed(2) ?? null, bmi: input.bmi?.toFixed(2) ?? null, waterPct: input.waterPct?.toFixed(2) ?? null, basalMetabolicRate: input.basalMetabolicRate?.toFixed(2) ?? null, waistCm: input.waistCm?.toFixed(2) ?? null, notes: input.notes ?? null });
       await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "create", "bioimpedance_assessment", Number(result[0].insertId), { clientId: input.clientId, measuredAt: (input.measuredAt ?? new Date()).toISOString() });
       return { id: Number(result[0].insertId) };
+    }),
+    bioimpedanceVersions: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), assessmentId: z.number().int().positive() })).query(async ({ input, ctx }) => {
+      const db = await getRequiredDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
+      return db.select().from(bioimpedanceAssessmentVersions).where(and(eq(bioimpedanceAssessmentVersions.organizationId, input.organizationId), eq(bioimpedanceAssessmentVersions.unitId, input.unitId), eq(bioimpedanceAssessmentVersions.assessmentId, input.assessmentId))).orderBy(desc(bioimpedanceAssessmentVersions.versionNumber));
+    }),
+    updateBioimpedance: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), assessmentId: z.number().int().positive(), measuredAt: z.coerce.date(), weightKg: z.number().finite().positive(), bodyFatPct: z.number().finite().min(0).max(100).nullable().optional(), muscleMassKg: z.number().finite().nonnegative().nullable().optional(), visceralFatLevel: z.number().finite().nonnegative().nullable().optional(), bmi: z.number().finite().positive().nullable().optional(), waterPct: z.number().finite().min(0).max(100).nullable().optional(), basalMetabolicRate: z.number().finite().positive().nullable().optional(), waistCm: z.number().finite().positive().nullable().optional(), notes: z.string().max(500).nullable().optional(), changeReason: z.string().trim().min(3).max(240) })).mutation(async ({ input, ctx }) => {
+      const db = await getRequiredDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor", "atendente", "consultor"]);
+      const current = await db.select().from(bioimpedanceAssessments).where(and(eq(bioimpedanceAssessments.id, input.assessmentId), eq(bioimpedanceAssessments.organizationId, input.organizationId), eq(bioimpedanceAssessments.unitId, input.unitId))).limit(1);
+      if (!current[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Avaliação não encontrada nesta unidade" });
+      const latest = await db.select({ versionNumber: bioimpedanceAssessmentVersions.versionNumber }).from(bioimpedanceAssessmentVersions).where(eq(bioimpedanceAssessmentVersions.assessmentId, input.assessmentId)).orderBy(desc(bioimpedanceAssessmentVersions.versionNumber)).limit(1);
+      const previous = current[0];
+      await db.insert(bioimpedanceAssessmentVersions).values({ assessmentId: previous.id, organizationId: previous.organizationId, unitId: previous.unitId, clientId: previous.clientId, versionNumber: (latest[0]?.versionNumber ?? 0) + 1, changedBy: ctx.user.id, changeReason: input.changeReason, measuredAt: previous.measuredAt, weightKg: previous.weightKg, bodyFatPct: previous.bodyFatPct, muscleMassKg: previous.muscleMassKg, visceralFatLevel: previous.visceralFatLevel, bmi: previous.bmi, waterPct: previous.waterPct, basalMetabolicRate: previous.basalMetabolicRate, waistCm: previous.waistCm, notes: previous.notes });
+      await db.update(bioimpedanceAssessments).set({ measuredAt: input.measuredAt, weightKg: input.weightKg.toFixed(2), bodyFatPct: input.bodyFatPct?.toFixed(2) ?? null, muscleMassKg: input.muscleMassKg?.toFixed(2) ?? null, visceralFatLevel: input.visceralFatLevel?.toFixed(2) ?? null, bmi: input.bmi?.toFixed(2) ?? null, waterPct: input.waterPct?.toFixed(2) ?? null, basalMetabolicRate: input.basalMetabolicRate?.toFixed(2) ?? null, waistCm: input.waistCm?.toFixed(2) ?? null, notes: input.notes ?? null }).where(eq(bioimpedanceAssessments.id, input.assessmentId));
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "update", "bioimpedance_assessment", input.assessmentId, { changeReason: input.changeReason, versionNumber: (latest[0]?.versionNumber ?? 0) + 1 });
+      return { success: true } as const;
+    }),
+    exportBioimpedancePdf: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), clientId: z.number().int().positive() })).query(async ({ input, ctx }) => {
+      const db = await getRequiredDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
+      const client = await db.select({ id: clients.id, name: clients.name }).from(clients).where(and(eq(clients.id, input.clientId), eq(clients.organizationId, input.organizationId), sql`(${clients.unitId} = ${input.unitId} OR ${clients.unitId} IS NULL)`)).limit(1);
+      if (!client[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Cliente não encontrado nesta unidade" });
+      const rows = await db.select().from(bioimpedanceAssessments).where(and(eq(bioimpedanceAssessments.organizationId, input.organizationId), eq(bioimpedanceAssessments.unitId, input.unitId), eq(bioimpedanceAssessments.clientId, input.clientId))).orderBy(asc(bioimpedanceAssessments.measuredAt));
+      const versions = await db.select({ assessmentId: bioimpedanceAssessmentVersions.assessmentId }).from(bioimpedanceAssessmentVersions).where(and(eq(bioimpedanceAssessmentVersions.organizationId, input.organizationId), eq(bioimpedanceAssessmentVersions.unitId, input.unitId), eq(bioimpedanceAssessmentVersions.clientId, input.clientId)));
+      const versionsByAssessment = new Map<number, number>();
+      versions.forEach(version => versionsByAssessment.set(version.assessmentId, (versionsByAssessment.get(version.assessmentId) ?? 0) + 1));
+      const pdf = await processamento_gerarRelatorioBioimpedanciaPdf(client[0].name, rows as Array<Record<string, unknown>>, versionsByAssessment);
+      return { filename: `bioimpedancia-${client[0].name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`, contentBase64: pdf.toString("base64"), assessmentCount: rows.length };
     }),
     purchases: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
       const db = await getDb();

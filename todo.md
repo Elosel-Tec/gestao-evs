@@ -71,3 +71,11 @@
 - [x] Adicionar UI de cadastro e histórico/evolução na tela de Clientes
 - [x] Cobrir permissões, auditoria, validações e estados de loading/erro/vazio com Vitest e revisão visual
 - [x] Verificar em teste que o cadastro de bioimpedância registra audit_logs com entidade e cliente corretos
+- [x] Implementar edição/correção versionada de avaliações de bioimpedância, preservando versões anteriores
+- [x] Implementar exportação PDF do histórico completo de bioimpedância por cliente
+- [x] Integrar edição, histórico de alterações e download PDF na tela de Clientes
+- [x] Cobrir versionamento, autorização, auditoria, PDF e estados da UI com testes e revisão visual
+- [x] Adicionar teste de sucesso para updateBioimpedance verificando snapshot, incremento de versão e auditoria da correção
+- [x] Adicionar teste de sucesso para exportBioimpedancePdf verificando arquivo, nome e isolamento por cliente/unidade
+- [x] Registrar revisão visual explícita da tela de Clientes com bioimpedância e feedback de erro/sucesso no PDF
+- [x] Validar exportação PDF com múltiplos clientes/unidades e confirmar que só o escopo solicitado aparece

@@ -121,6 +121,28 @@ export const bioimpedanceAssessments = mysqlTable("bioimpedance_assessments", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, table => ({ assessmentClientIdx: index("bioimpedance_client_date_idx").on(table.clientId, table.measuredAt), assessmentUnitIdx: index("bioimpedance_unit_date_idx").on(table.unitId, table.measuredAt) }));
 
+export const bioimpedanceAssessmentVersions = mysqlTable("bioimpedance_assessment_versions", {
+  id: int("id").autoincrement().primaryKey(),
+  assessmentId: int("assessmentId").notNull(),
+  organizationId: int("organizationId").notNull(),
+  unitId: int("unitId").notNull(),
+  clientId: int("clientId").notNull(),
+  versionNumber: int("versionNumber").notNull(),
+  changedBy: int("changedBy").notNull(),
+  changedAt: timestamp("changedAt").defaultNow().notNull(),
+  changeReason: varchar("changeReason", { length: 240 }).notNull(),
+  measuredAt: timestamp("measuredAt").notNull(),
+  weightKg: decimal("weightKg", { precision: 7, scale: 2 }).notNull(),
+  bodyFatPct: decimal("bodyFatPct", { precision: 5, scale: 2 }),
+  muscleMassKg: decimal("muscleMassKg", { precision: 7, scale: 2 }),
+  visceralFatLevel: decimal("visceralFatLevel", { precision: 5, scale: 2 }),
+  bmi: decimal("bmi", { precision: 5, scale: 2 }),
+  waterPct: decimal("waterPct", { precision: 5, scale: 2 }),
+  basalMetabolicRate: decimal("basalMetabolicRate", { precision: 8, scale: 2 }),
+  waistCm: decimal("waistCm", { precision: 6, scale: 2 }),
+  notes: text("notes"),
+}, table => ({ versionAssessmentIdx: index("bioimpedance_versions_assessment_idx").on(table.assessmentId, table.versionNumber) }));
+
 export const sales = mysqlTable("sales", {
   id: int("id").autoincrement().primaryKey(),
   organizationId: int("organizationId").notNull(),
