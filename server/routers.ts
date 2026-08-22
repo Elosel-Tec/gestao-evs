@@ -7,7 +7,7 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { storagePut } from "./storage";
-import { auditLogs, clientFollowUps, clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, units } from "../drizzle/schema";
+import { auditLogs, clientFollowUps, clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, suppliers, units } from "../drizzle/schema";
 import { processamento_papelPermitido, type EvsRole } from "../shared/access";
 import { processamento_alocarLotes } from "../shared/inventory";
 import { calcularIntervaloMedio, calcularStatusRisco } from "../shared/recurrence";
@@ -43,6 +43,30 @@ export const appRouter = router({
     }),
   }),
   workspace: router({
+    suppliers: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
+      if (!db) return [];
+      return db.select().from(suppliers).where(eq(suppliers.organizationId, input.organizationId)).orderBy(asc(suppliers.name));
+    }),
+    createSupplier: protectedProcedure.input(unitInput.extend({ name: z.string().min(2).max(160), document: z.string().max(32).optional() })).mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor"]);
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const result = await db.insert(suppliers).values({ organizationId: input.organizationId, name: input.name.trim(), document: input.document?.trim() || null });
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "create", "supplier", Number(result[0].insertId), { name: input.name.trim() });
+      return { id: Number(result[0].insertId) };
+    }),
+    updateSupplier: protectedProcedure.input(unitInput.extend({ supplierId: z.number().int().positive(), name: z.string().min(2).max(160), document: z.string().max(32).optional() })).mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor"]);
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const current = await db.select().from(suppliers).where(and(eq(suppliers.id, input.supplierId), eq(suppliers.organizationId, input.organizationId))).limit(1);
+      if (!current[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Fornecedor não encontrado" });
+      await db.update(suppliers).set({ name: input.name.trim(), document: input.document?.trim() || null }).where(eq(suppliers.id, input.supplierId));
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "update", "supplier", input.supplierId, { name: input.name.trim() });
+      return { success: true } as const;
+    }),
     access: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
       const db = await getDb();
       const membership = await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
@@ -57,12 +81,18 @@ export const appRouter = router({
         db.select({ total: sql<number>`count(*)` }).from(clients).where(and(eq(clients.organizationId, input.organizationId), eq(clients.status, "active"))),
         db.select({ total: sql<number>`count(*)` }).from(inventoryLots).innerJoin(products, eq(inventoryLots.productId, products.id)).where(and(eq(inventoryLots.unitId, input.unitId), sql`${inventoryLots.quantity} <= ${products.minimumStock}`)),
         db.select({ total: sql<string>`coalesce(sum(${expenses.amount}), 0)` }).from(expenses).where(and(eq(expenses.organizationId, input.organizationId), eq(expenses.unitId, input.unitId), eq(expenses.status, "planned"))),
-        db.select({ id: sales.id, total: sales.total, paymentMethod: sales.paymentMethod, createdAt: sales.createdAt }).from(sales).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId))).orderBy(desc(sales.createdAt)).limit(8),
+        db.select({ id: sales.id, total: sales.total, paymentMethod: sales.paymentMethod, status: sales.status, createdAt: sales.createdAt }).from(sales).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId))).orderBy(desc(sales.createdAt)).limit(8),
         db.select({ revenue: sql<string>`coalesce(sum(${saleItems.quantity} * ${saleItems.unitPrice}), 0)`, cost: sql<string>`coalesce(sum(${saleItems.quantity} * ${saleItems.unitCost}), 0)` }).from(saleItems).innerJoin(sales, eq(saleItems.saleId, sales.id)).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId), eq(sales.status, "paid"))),
       ]);
       const revenue = Number(marginRows[0]?.revenue ?? 0);
       const cost = Number(marginRows[0]?.cost ?? 0);
       return { sales: Number(salesTotal[0]?.total ?? 0), clients: Number(clientsTotal[0]?.total ?? 0), stockCritical: Number(stockCritical[0]?.total ?? 0), expenses: Number(expensesTotal[0]?.total ?? 0), contributionMargin: revenue > 0 ? (revenue - cost) / revenue : 0, recentSales, alerts: [] };
+    }),
+    sales: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
+      if (!db) return [];
+      return db.select({ sale: sales, clientName: clients.name, itemCount: sql<number>`count(${saleItems.id})` }).from(sales).leftJoin(clients, eq(sales.clientId, clients.id)).leftJoin(saleItems, eq(sales.id, saleItems.saleId)).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId))).groupBy(sales.id, clients.name).orderBy(desc(sales.createdAt)).limit(100);
     }),
     products: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
       const db = await getDb();
@@ -115,7 +145,7 @@ export const appRouter = router({
       const db = await getDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
       if (!db) return [];
-      return db.select().from(purchaseDocuments).where(and(eq(purchaseDocuments.organizationId, input.organizationId), eq(purchaseDocuments.unitId, input.unitId))).orderBy(desc(purchaseDocuments.createdAt)).limit(100);
+      return db.select({ id: purchaseDocuments.id, organizationId: purchaseDocuments.organizationId, unitId: purchaseDocuments.unitId, supplierId: purchaseDocuments.supplierId, supplierName: suppliers.name, documentNumber: purchaseDocuments.documentNumber, sourceKey: purchaseDocuments.sourceKey, status: purchaseDocuments.status, extractedConfidence: purchaseDocuments.extractedConfidence, reviewedBy: purchaseDocuments.reviewedBy, reviewedAt: purchaseDocuments.reviewedAt, total: purchaseDocuments.total, createdAt: purchaseDocuments.createdAt }).from(purchaseDocuments).leftJoin(suppliers, eq(purchaseDocuments.supplierId, suppliers.id)).where(and(eq(purchaseDocuments.organizationId, input.organizationId), eq(purchaseDocuments.unitId, input.unitId))).orderBy(desc(purchaseDocuments.createdAt)).limit(100);
     }),
     purchaseItems: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), purchaseId: z.number().int().positive() })).query(async ({ input, ctx }) => {
       const db = await getDb();
@@ -128,7 +158,10 @@ export const appRouter = router({
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
       if (!db) return [];
       const { users } = await import("../drizzle/schema");
-      return db.select({ userId: memberships.userId, name: users.name, email: users.email, role: memberships.role, status: memberships.status }).from(memberships).innerJoin(users, eq(memberships.userId, users.id)).where(and(eq(memberships.organizationId, input.organizationId), sql`(${memberships.unitId} = ${input.unitId} OR ${memberships.unitId} IS NULL)`, eq(memberships.status, "active"))).orderBy(asc(users.name));
+      const members = await db.select({ userId: memberships.userId, name: users.name, email: users.email, role: memberships.role, status: memberships.status }).from(memberships).innerJoin(users, eq(memberships.userId, users.id)).where(and(eq(memberships.organizationId, input.organizationId), sql`(${memberships.unitId} = ${input.unitId} OR ${memberships.unitId} IS NULL)`, eq(memberships.status, "active"))).orderBy(asc(users.name));
+      const performance = await db.select({ sellerId: sales.sellerId, total: sql<string>`coalesce(sum(${sales.total}), 0)`, clientCount: sql<number>`count(distinct ${sales.clientId})` }).from(sales).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId), eq(sales.status, "paid"))).groupBy(sales.sellerId);
+      const bySeller = new Map(performance.map(row => [row.sellerId, row]));
+      return members.map(member => ({ ...member, salesTotal: bySeller.get(member.userId)?.total ?? "0", externalClientCount: Number(bySeller.get(member.userId)?.clientCount ?? 0) }));
     }),
     expenses: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
       const db = await getDb();
@@ -237,14 +270,18 @@ export const appRouter = router({
         return { id: saleId, total };
       });
     }),
-    createPurchaseDocument: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), documentNumber: z.string().max(80).optional(), fileName: z.string().max(180), contentType: z.string().max(120), fileBase64: z.string().min(20) })).mutation(async ({ input, ctx }) => {
+    createPurchaseDocument: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), supplierId: z.number().int().positive().optional(), documentNumber: z.string().max(80).optional(), fileName: z.string().max(180), contentType: z.string().max(120), fileBase64: z.string().min(20) })).mutation(async ({ input, ctx }) => {
       const db = await getDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor", "atendente"]);
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      if (input.supplierId) {
+        const supplier = await db.select({ id: suppliers.id }).from(suppliers).where(and(eq(suppliers.id, input.supplierId), eq(suppliers.organizationId, input.organizationId))).limit(1);
+        if (!supplier[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Fornecedor não encontrado nesta organização" });
+      }
       const raw = input.fileBase64.replace(/^data:[^;]+;base64,/, "");
       const key = `organizations/${input.organizationId}/units/${input.unitId}/purchase-documents/${Date.now()}-${input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       const stored = await storagePut(key, Buffer.from(raw, "base64"), input.contentType);
-      const result = await db.insert(purchaseDocuments).values({ organizationId: input.organizationId, unitId: input.unitId, documentNumber: input.documentNumber ?? null, sourceKey: stored.key, status: "review" });
+      const result = await db.insert(purchaseDocuments).values({ organizationId: input.organizationId, unitId: input.unitId, supplierId: input.supplierId ?? null, documentNumber: input.documentNumber ?? null, sourceKey: stored.key, status: "review" });
       return { id: result[0].insertId, status: "review" as const, sourceUrl: stored.url };
     }),
     createPurchaseItem: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), purchaseDocumentId: z.number().int().positive(), description: z.string().min(2).max(180), quantityExtracted: z.number().positive(), unitCostExtracted: money })).mutation(async ({ input, ctx }) => {
@@ -292,8 +329,8 @@ export const appRouter = router({
         return { filename: `estoque-${input.unitId}.csv`, csv: ["lotId,product,sku,quantity,averageCost,lotCode,expiresAt", ...rows.map(row => [row.lot.id, processamento_csv(row.productName), processamento_csv(row.sku), row.lot.quantity, row.lot.averageCost, processamento_csv(row.lot.lotCode ?? ""), processamento_csv(row.lot.expiresAt?.toISOString() ?? "")].join(","))].join("\\n") };
       }
       if (input.report === "purchases") {
-        const rows = await db.select({ id: purchaseDocuments.id, documentNumber: purchaseDocuments.documentNumber, status: purchaseDocuments.status, total: purchaseDocuments.total, createdAt: purchaseDocuments.createdAt }).from(purchaseDocuments).where(and(eq(purchaseDocuments.organizationId, input.organizationId), eq(purchaseDocuments.unitId, input.unitId), input.from ? gte(purchaseDocuments.createdAt, input.from) : sql`1=1`, input.to ? lte(purchaseDocuments.createdAt, input.to) : sql`1=1`)).orderBy(desc(purchaseDocuments.createdAt));
-        return { filename: `compras-${input.unitId}.csv`, csv: ["id,documentNumber,status,total,createdAt", ...rows.map(row => [row.id, processamento_csv(row.documentNumber ?? ""), row.status, row.total, processamento_csv(row.createdAt.toISOString())].join(","))].join("\\n") };
+        const rows = await db.select({ id: purchaseDocuments.id, documentNumber: purchaseDocuments.documentNumber, supplierName: suppliers.name, status: purchaseDocuments.status, total: purchaseDocuments.total, createdAt: purchaseDocuments.createdAt }).from(purchaseDocuments).leftJoin(suppliers, eq(purchaseDocuments.supplierId, suppliers.id)).where(and(eq(purchaseDocuments.organizationId, input.organizationId), eq(purchaseDocuments.unitId, input.unitId), input.from ? gte(purchaseDocuments.createdAt, input.from) : sql`1=1`, input.to ? lte(purchaseDocuments.createdAt, input.to) : sql`1=1`)).orderBy(desc(purchaseDocuments.createdAt));
+        return { filename: `compras-${input.unitId}.csv`, csv: ["id,documentNumber,supplier,status,total,createdAt", ...rows.map(row => [row.id, processamento_csv(row.documentNumber ?? ""), processamento_csv(row.supplierName ?? ""), row.status, row.total, processamento_csv(row.createdAt.toISOString())].join(","))].join("\\n") };
       }
       const { users } = await import("../drizzle/schema");
       const rows = await db.select({ userId: memberships.userId, name: users.name, email: users.email, role: memberships.role, status: memberships.status }).from(memberships).innerJoin(users, eq(memberships.userId, users.id)).where(and(eq(memberships.organizationId, input.organizationId), sql`(${memberships.unitId} = ${input.unitId} OR ${memberships.unitId} IS NULL)`)).orderBy(asc(users.name));

@@ -36,12 +36,12 @@
 - [ ] Criar CRUD funcional de produtos, fornecedores, lotes e validades com persistência e telas de cadastro/edição
 - [ ] Conectar clientes, vendas, despesas e equipe ao banco para calcular métricas reais de CRM, caixa, margem, break-even e retenção
 - [x] Validar responsividade também em viewport tablet e registrar evidência dos fluxos principais
-- [ ] Adicionar estados explícitos de loading, vazio, erro e sucesso em todas as telas principais
+- [x] Exibir estados explícitos de loading, vazio, erro e sucesso em todas as telas principais
 - [x] Implementar validação backend de membership por organizationId/unitId em todos os procedures protegidos
 - [x] Adicionar autorização por papel no backend e refletir restrições na UI
 - [x] Modelar itens de compra e criar fluxo explícito de conferência humana antes da aprovação final (itens podem ser cadastrados manualmente após upload)
 - [x] Adicionar testes Vitest de acesso negado, restrições por papel e aprovação sem revisão
-- [ ] Adicionar testes de procedures reais para createSale, createPurchaseDocument, reviewPurchaseItem e approvePurchase
+- [x] Adicionar testes de procedures reais para createSale, createPurchaseDocument, reviewPurchaseItem e approvePurchase
 - [x] Implementar cálculo persistido de recorrência, intervalo entre compras e status em risco/inativo
 - [x] Implementar fluxo persistido de retornos/follow-up com última interação e próxima ação
 - [x] Implementar consulta de auditoria na interface com filtros por entidade, ação e data
@@ -52,3 +52,8 @@
 - [x] Exibir estados de loading/erro/sucesso no card de follow-ups e validar fluxo completo
 - [x] Implementar consultas e UI de relatórios filtráveis por módulo, não apenas exportação por tipo
 - [x] Refletir autorização por papel também nas ações críticas renderizadas, como aprovação de compra e operações de estoque
+- [x] Completar cadastro persistido de fornecedores e vinculá-lo ao fluxo de compras
+- [x] Adicionar estados explícitos de loading, erro e vazio aos blocos da visão geral que consultam estoque e vendas
+- [x] Vincular fornecedor à compra persistida, incluindo schema, upload, conferência, relatório e autorização
+- [x] Adicionar teste backend para criação de compra com fornecedor associado e bloqueios de permissão
+- [x] Exibir fornecedor associado no card de conferência da compra selecionada e cobrir sua presença na UI
