@@ -6,7 +6,8 @@ import { systemRouter } from "./_core/systemRouter";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
-import { clients, expenses, inventoryLots, memberships, products, purchaseDocuments, saleItems, sales, units } from "../drizzle/schema";
+import { storagePut } from "./storage";
+import { clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, units } from "../drizzle/schema";
 
 const unitInput = z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive() });
 const money = z.number().finite().nonnegative();
@@ -120,12 +121,33 @@ export const appRouter = router({
         return { id: saleId, total };
       });
     }),
+    createPurchaseDocument: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), documentNumber: z.string().max(80).optional(), fileName: z.string().max(180), contentType: z.string().max(120), fileBase64: z.string().min(20) })).mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor", "atendente"]);
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const raw = input.fileBase64.replace(/^data:[^;]+;base64,/, "");
+      const key = `organizations/${input.organizationId}/units/${input.unitId}/purchase-documents/${Date.now()}-${input.fileName.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
+      const stored = await storagePut(key, Buffer.from(raw, "base64"), input.contentType);
+      const result = await db.insert(purchaseDocuments).values({ organizationId: input.organizationId, unitId: input.unitId, documentNumber: input.documentNumber ?? null, sourceKey: stored.key, status: "review" });
+      return { id: result[0].insertId, status: "review" as const, sourceUrl: stored.url };
+    }),
+    reviewPurchaseItem: protectedProcedure.input(z.object({ purchaseItemId: z.number().int().positive(), quantityConfirmed: z.number().positive(), unitCostConfirmed: money, productId: z.number().int().positive().optional() })).mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const rows = await db.select({ item: purchaseItems, document: purchaseDocuments }).from(purchaseItems).innerJoin(purchaseDocuments, eq(purchaseItems.purchaseDocumentId, purchaseDocuments.id)).where(eq(purchaseItems.id, input.purchaseItemId)).limit(1);
+      if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Item de compra não encontrado" });
+      await processamento_verificarAcesso(db, ctx.user.id, rows[0].document.organizationId, rows[0].document.unitId, ["gestor", "atendente"]);
+      await db.update(purchaseItems).set({ quantityConfirmed: input.quantityConfirmed.toString(), unitCostConfirmed: input.unitCostConfirmed.toString(), productId: input.productId ?? null, reviewed: "yes" }).where(eq(purchaseItems.id, input.purchaseItemId));
+      return { success: true } as const;
+    }),
     approvePurchase: protectedProcedure.input(z.object({ purchaseId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new Error("Banco de dados indisponível");
       const pending = await db.select().from(purchaseDocuments).where(eq(purchaseDocuments.id, input.purchaseId)).limit(1);
       if (!pending[0] || pending[0].status !== "review") throw new Error("A compra precisa estar em conferência antes da aprovação");
       await processamento_verificarAcesso(db, ctx.user.id, pending[0].organizationId, pending[0].unitId, ["gestor"]);
+      const items = await db.select({ reviewed: purchaseItems.reviewed }).from(purchaseItems).where(eq(purchaseItems.purchaseDocumentId, input.purchaseId));
+      if (items.length === 0 || items.some(item => item.reviewed !== "yes")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Todos os itens precisam ser conferidos antes da aprovação" });
       await db.update(purchaseDocuments).set({ status: "approved", reviewedBy: ctx.user.id, reviewedAt: new Date() }).where(eq(purchaseDocuments.id, input.purchaseId));
       return { success: true } as const;
     }),

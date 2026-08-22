@@ -125,6 +125,19 @@ export const purchaseDocuments = mysqlTable("purchase_documents", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 });
 
+export const purchaseItems = mysqlTable("purchase_items", {
+  id: int("id").autoincrement().primaryKey(),
+  purchaseDocumentId: int("purchaseDocumentId").notNull(),
+  productId: int("productId"),
+  description: varchar("description", { length: 180 }).notNull(),
+  quantityExtracted: decimal("quantityExtracted", { precision: 12, scale: 3 }).default("0").notNull(),
+  quantityConfirmed: decimal("quantityConfirmed", { precision: 12, scale: 3 }),
+  unitCostExtracted: decimal("unitCostExtracted", { precision: 12, scale: 2 }).default("0").notNull(),
+  unitCostConfirmed: decimal("unitCostConfirmed", { precision: 12, scale: 2 }),
+  reviewed: mysqlEnum("reviewed", ["yes", "no"]).default("no").notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
 export const expenses = mysqlTable("expenses", {
   id: int("id").autoincrement().primaryKey(),
   organizationId: int("organizationId").notNull(),
