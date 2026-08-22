@@ -12,6 +12,12 @@ import { clients, expenses, inventoryLots, memberships, products, purchaseDocume
 const unitInput = z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive() });
 const money = z.number().finite().nonnegative();
 
+async function processamento_registrarAuditoria(db: Awaited<ReturnType<typeof getDb>>, userId: number, organizationId: number, unitId: number | null, action: string, entity: string, entityId: number, metadata?: Record<string, unknown>) {
+  if (!db) return;
+  const { auditLogs } = await import("../drizzle/schema");
+  await db.insert(auditLogs).values({ organizationId, unitId, userId, action, entity, entityId, metadata: metadata ? JSON.stringify(metadata) : null });
+}
+
 async function processamento_verificarAcesso(db: Awaited<ReturnType<typeof getDb>>, userId: number, organizationId: number, unitId: number | null, allowedRoles?: Array<"gestor" | "atendente" | "distribuidor" | "consultor">) {
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
   const rows = await db.select({ role: memberships.role, unitId: memberships.unitId }).from(memberships).where(and(eq(memberships.userId, userId), eq(memberships.organizationId, organizationId), eq(memberships.status, "active")));
@@ -87,6 +93,7 @@ export const appRouter = router({
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId ?? null, ["gestor", "atendente", "distribuidor", "consultor"]);
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const result = await db.insert(clients).values({ ...input, unitId: input.unitId ?? null, phone: input.phone ?? null, email: input.email ?? null, consentMarketing: input.consentMarketing ? "yes" : "no" });
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId ?? null, "create", "client", Number(result[0].insertId), { category: input.category });
       return { id: result[0].insertId };
     }),
     createExpense: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), category: z.string().min(2).max(80), description: z.string().min(2).max(180), amount: money, dueAt: z.coerce.date().optional() })).mutation(async ({ input, ctx }) => {
@@ -94,6 +101,7 @@ export const appRouter = router({
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor"]);
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
       const result = await db.insert(expenses).values({ ...input, amount: input.amount.toString(), dueAt: input.dueAt ?? null });
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "create", "expense", Number(result[0].insertId), { amount: input.amount, category: input.category });
       return { id: result[0].insertId };
     }),
     createSale: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), clientId: z.number().int().positive().optional(), sellerId: z.number().int().positive(), discount: money.default(0), paymentMethod: z.enum(["pix", "card", "cash", "other"]), items: z.array(z.object({ productId: z.number().int().positive(), quantity: z.number().positive(), unitPrice: money })).min(1) })).mutation(async ({ input, ctx }) => {
@@ -118,6 +126,7 @@ export const appRouter = router({
           await tx.insert(saleItems).values({ saleId, productId: item.productId, quantity: item.quantity.toString(), unitPrice: item.unitPrice.toString(), unitCost: item.unitCost.toString() });
           await tx.update(inventoryLots).set({ quantity: sql`${inventoryLots.quantity} - ${item.quantity}` }).where(eq(inventoryLots.id, lot[0].id));
         }
+        await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "create", "sale", saleId, { total, itemCount: input.items.length });
         return { id: saleId, total };
       });
     }),
@@ -163,6 +172,7 @@ export const appRouter = router({
       const items = await db.select({ reviewed: purchaseItems.reviewed }).from(purchaseItems).where(eq(purchaseItems.purchaseDocumentId, input.purchaseId));
       if (items.length === 0 || items.some(item => item.reviewed !== "yes")) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Todos os itens precisam ser conferidos antes da aprovação" });
       await db.update(purchaseDocuments).set({ status: "approved", reviewedBy: ctx.user.id, reviewedAt: new Date() }).where(eq(purchaseDocuments.id, input.purchaseId));
+      await processamento_registrarAuditoria(db, ctx.user.id, pending[0].organizationId, pending[0].unitId, "approve", "purchase_document", input.purchaseId, { reviewedItems: items.length });
       return { success: true } as const;
     }),
   }),
