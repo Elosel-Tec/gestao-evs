@@ -101,6 +101,16 @@ export const appRouter = router({
       if (!db) return [];
       return db.select().from(units).where(eq(units.organizationId, input.organizationId)).orderBy(asc(units.name));
     }),
+    recordInventoryLoss: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), lotId: z.number().int().positive(), quantity: z.number().positive(), reason: z.string().min(2).max(180) })).mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor", "atendente"]);
+      const lot = await db.select().from(inventoryLots).innerJoin(products, eq(inventoryLots.productId, products.id)).where(and(eq(inventoryLots.id, input.lotId), eq(inventoryLots.unitId, input.unitId), eq(products.organizationId, input.organizationId))).limit(1);
+      if (!lot[0] || Number(lot[0].inventory_lots.quantity) < input.quantity) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Quantidade de perda maior que o saldo disponível" });
+      await db.update(inventoryLots).set({ quantity: sql`${inventoryLots.quantity} - ${input.quantity}` }).where(and(eq(inventoryLots.id, input.lotId), gte(inventoryLots.quantity, input.quantity.toString())));
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "loss", "inventory_lot", input.lotId, { quantity: input.quantity, reason: input.reason });
+      return { success: true } as const;
+    }),
     createProduct: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), name: z.string().min(2).max(180), sku: z.string().min(1).max(64), category: z.string().max(100).optional(), salePrice: money, averageCost: money, minimumStock: z.number().finite().nonnegative(), volumePoints: z.number().finite().nonnegative().nullable().optional() })).mutation(async ({ input, ctx }) => {
       const db = await getDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, null, ["gestor"]);
