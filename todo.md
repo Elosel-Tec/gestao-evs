@@ -7,8 +7,8 @@
 - [x] Implementar dashboard operacional com vendas, margem de contribuição, clientes ativos, caixa projetado, estoque crítico e alertas acionáveis (interface inicial)
 - [x] Implementar cadastro de produtos, fornecedores, lotes e validades (modelo inicial)
 - [ ] Implementar estoque mínimo, custo médio, movimentações auditáveis e perdas
-- [ ] Implementar PDV com itens, descontos, formas de pagamento e cliente
-- [ ] Implementar no PDV seleção real de cliente, desconto e múltiplos itens na UI, sem depender de IDs manuais
+- [x] Implementar PDV com itens, descontos, formas de pagamento e cliente
+- [x] Implementar no PDV seleção real de cliente, desconto e múltiplos itens na UI, sem depender de IDs manuais
 - [x] Atualizar estoque automaticamente após confirmação de venda
 - [ ] Implementar gestão de compras com conferência humana de itens, custos e quantidades
 - [x] Impedir aprovação de compra sem conferência humana prévia (procedimento tRPC implementado)
@@ -31,6 +31,10 @@
 - [ ] Adicionar estados explícitos de loading, vazio, erro e sucesso em todas as telas principais
 - [ ] Implementar validação backend de membership por organizationId/unitId em todos os procedures protegidos
 - [ ] Adicionar autorização por papel no backend e refletir restrições na UI
-- [ ] Modelar itens de compra e criar fluxo explícito de conferência humana antes da aprovação final
+- [x] Modelar itens de compra e criar fluxo explícito de conferência humana antes da aprovação final (itens podem ser cadastrados manualmente após upload)
 - [ ] Adicionar testes Vitest de acesso negado, restrições por papel e aprovação sem revisão
 - [ ] Adicionar testes de procedures reais para createSale, createPurchaseDocument, reviewPurchaseItem e approvePurchase
+- [ ] Implementar cálculo persistido de recorrência, intervalo entre compras e status em risco/inativo
+- [ ] Implementar fluxo persistido de retornos/follow-up com última interação e próxima ação
+- [ ] Implementar consulta de auditoria na interface com filtros por entidade, ação e data
+- [ ] Ampliar exportação CSV para estoque, clientes, compras, caixa e equipe
