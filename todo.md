@@ -26,7 +26,7 @@
 - [ ] Implementar procedures tRPC, helpers de banco e queries reais para dashboard, CRM, financeiro e equipe, removendo dados mockados de Home.tsx
 - [ ] Criar CRUD funcional de produtos, fornecedores, lotes e validades com persistência e telas de cadastro/edição
 - [ ] Conectar clientes, vendas, despesas e equipe ao banco para calcular métricas reais de CRM, caixa, margem, break-even e retenção
-- [ ] Validar responsividade também em viewport tablet e registrar evidência dos fluxos principais
+- [x] Validar responsividade também em viewport tablet e registrar evidência dos fluxos principais
 - [ ] Adicionar estados explícitos de loading, vazio, erro e sucesso em todas as telas principais
 - [ ] Implementar validação backend de membership por organizationId/unitId em todos os procedures protegidos
 - [ ] Adicionar autorização por papel no backend e refletir restrições na UI
