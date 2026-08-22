@@ -79,3 +79,7 @@
 - [x] Adicionar teste de sucesso para exportBioimpedancePdf verificando arquivo, nome e isolamento por cliente/unidade
 - [x] Registrar revisão visual explícita da tela de Clientes com bioimpedância e feedback de erro/sucesso no PDF
 - [x] Validar exportação PDF com múltiplos clientes/unidades e confirmar que só o escopo solicitado aparece
+- [ ] Criar guia de execução local com backend Node.js/Firebase integrado ao frontend
+- [ ] Auditar segredos, arquivos temporários e configuração antes da publicação pública
+- [ ] Criar e publicar repositório público do EVS OS no GitHub
+- [ ] Validar clone/configuração e registrar link público do repositório
