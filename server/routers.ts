@@ -76,6 +76,12 @@ export const appRouter = router({
       if (!db) return [];
       return db.select().from(purchaseDocuments).where(and(eq(purchaseDocuments.organizationId, input.organizationId), eq(purchaseDocuments.unitId, input.unitId))).orderBy(desc(purchaseDocuments.createdAt)).limit(100);
     }),
+    purchaseItems: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), purchaseId: z.number().int().positive() })).query(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
+      if (!db) return [];
+      return db.select().from(purchaseItems).where(eq(purchaseItems.purchaseDocumentId, input.purchaseId)).orderBy(asc(purchaseItems.id));
+    }),
     team: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
       const db = await getDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
@@ -161,6 +167,15 @@ export const appRouter = router({
       const stored = await storagePut(key, Buffer.from(raw, "base64"), input.contentType);
       const result = await db.insert(purchaseDocuments).values({ organizationId: input.organizationId, unitId: input.unitId, documentNumber: input.documentNumber ?? null, sourceKey: stored.key, status: "review" });
       return { id: result[0].insertId, status: "review" as const, sourceUrl: stored.url };
+    }),
+    createPurchaseItem: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), purchaseDocumentId: z.number().int().positive(), description: z.string().min(2).max(180), quantityExtracted: z.number().positive(), unitCostExtracted: money })).mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      const document = await db.select().from(purchaseDocuments).where(and(eq(purchaseDocuments.id, input.purchaseDocumentId), eq(purchaseDocuments.organizationId, input.organizationId), eq(purchaseDocuments.unitId, input.unitId))).limit(1);
+      if (!document[0] || document[0].status !== "review") throw new TRPCError({ code: "PRECONDITION_FAILED", message: "A nota precisa estar em revisão" });
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor", "atendente"]);
+      const result = await db.insert(purchaseItems).values({ purchaseDocumentId: input.purchaseDocumentId, description: input.description, quantityExtracted: input.quantityExtracted.toString(), unitCostExtracted: input.unitCostExtracted.toString(), reviewed: "no" });
+      return { id: result[0].insertId };
     }),
     reviewPurchaseItem: protectedProcedure.input(z.object({ purchaseItemId: z.number().int().positive(), quantityConfirmed: z.number().positive(), unitCostConfirmed: money, productId: z.number().int().positive().optional() })).mutation(async ({ input, ctx }) => {
       const db = await getDb();
