@@ -1,5 +1,6 @@
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
+import { TRPCError } from "@trpc/server";
 import { InsertUser, users } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
@@ -16,6 +17,12 @@ export async function getDb() {
     }
   }
   return _db;
+}
+
+export async function getRequiredDb() {
+  const db = await getDb();
+  if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
+  return db;
 }
 
 export async function upsertUser(user: InsertUser): Promise<void> {

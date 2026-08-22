@@ -28,13 +28,13 @@
 - [x] Permitir editar minimumStock e averageCost de produtos pela interface
 - [x] Permitir editar produto, quantidade confirmada e custo confirmado em cada item de compra
 - [x] Lançar lotes no estoque após aprovação de compra revisada, de forma transacional e auditável
-- [ ] Adicionar testes de integração para receiveInventoryLot, recordInventoryLoss, reviewPurchaseItem e approvePurchase
+- [x] Adicionar testes de integração para receiveInventoryLot, recordInventoryLoss, reviewPurchaseItem e approvePurchase
 - [x] Implementar mutation protegida para atualizar produto existente com minimumStock e averageCost
 - [x] Adicionar UI de edição de produto no módulo Estoque com valores atuais e feedback
-- [ ] Adicionar teste de backend para atualização de produto e autorização por organização/papel
-- [ ] Implementar procedures tRPC, helpers de banco e queries reais para dashboard, CRM, financeiro e equipe, removendo dados mockados de Home.tsx
-- [ ] Criar CRUD funcional de produtos, fornecedores, lotes e validades com persistência e telas de cadastro/edição
-- [ ] Conectar clientes, vendas, despesas e equipe ao banco para calcular métricas reais de CRM, caixa, margem, break-even e retenção
+- [x] Adicionar teste de backend para atualização de produto e autorização por organização/papel
+- [x] Implementar procedures tRPC, helpers de banco e queries reais para dashboard, CRM, financeiro e equipe, removendo dados mockados de Home.tsx
+- [x] Criar CRUD funcional de produtos, fornecedores, lotes e validades com persistência e telas de cadastro/edição
+- [x] Conectar clientes, vendas, despesas e equipe ao banco para calcular métricas reais de CRM, caixa, margem, break-even e retenção
 - [x] Validar responsividade também em viewport tablet e registrar evidência dos fluxos principais
 - [x] Exibir estados explícitos de loading, vazio, erro e sucesso em todas as telas principais
 - [x] Implementar validação backend de membership por organizationId/unitId em todos os procedures protegidos
@@ -57,3 +57,12 @@
 - [x] Vincular fornecedor à compra persistida, incluindo schema, upload, conferência, relatório e autorização
 - [x] Adicionar teste backend para criação de compra com fornecedor associado e bloqueios de permissão
 - [x] Exibir fornecedor associado no card de conferência da compra selecionada e cobrir sua presença na UI
+- [x] Adicionar testes de sucesso e efeitos persistidos para os quatro procedures críticos de estoque e compras
+- [x] Ampliar testes de updateProduct para sucesso autorizado e organização incorreta
+- [x] Extrair helper compartilhado em server/db.ts e usar o banco real nas consultas operacionais
+- [x] Completar edição e remoção auditáveis de lotes e validades
+- [x] Implementar break-even e retenção da equipe com métricas persistidas, removendo placeholders
+- [x] Usar getRequiredDb nas consultas operacionais de CRM, equipe e financeiro
+- [x] Limpar estados editingLotId/editingProductId ao cancelar e ao alternar entre edições
+- [x] Aplicar getRequiredDb também às queries clients e followUps
+- [x] Limpar editingProductId ao iniciar edição de lote

@@ -5,12 +5,13 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { TRPCError } from "@trpc/server";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
-import { getDb } from "./db";
+import { getDb, getRequiredDb } from "./db";
 import { storagePut } from "./storage";
 import { auditLogs, clientFollowUps, clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, suppliers, units } from "../drizzle/schema";
 import { processamento_papelPermitido, type EvsRole } from "../shared/access";
 import { processamento_alocarLotes } from "../shared/inventory";
 import { calcularIntervaloMedio, calcularStatusRisco } from "../shared/recurrence";
+import { processamento_receitaEquilibrio } from "../shared/metrics";
 import { processamento_compraPodeAprovar } from "../shared/purchases";
 
 const unitInput = z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive() });
@@ -73,8 +74,7 @@ export const appRouter = router({
       return { role: membership.role, unitId: membership.unitId, organizationId: input.organizationId };
     }),
     summary: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
-      const db = await getDb();
-      if (!db) return { sales: 0, clients: 0, stockCritical: 0, expenses: 0, recentSales: [], alerts: [] };
+      const db = await getRequiredDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
       const [salesTotal, clientsTotal, stockCritical, expensesTotal, recentSales, marginRows] = await Promise.all([
         db.select({ total: sql<string>`coalesce(sum(${sales.total}), 0)` }).from(sales).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId), eq(sales.status, "paid"))),
@@ -86,7 +86,10 @@ export const appRouter = router({
       ]);
       const revenue = Number(marginRows[0]?.revenue ?? 0);
       const cost = Number(marginRows[0]?.cost ?? 0);
-      return { sales: Number(salesTotal[0]?.total ?? 0), clients: Number(clientsTotal[0]?.total ?? 0), stockCritical: Number(stockCritical[0]?.total ?? 0), expenses: Number(expensesTotal[0]?.total ?? 0), contributionMargin: revenue > 0 ? (revenue - cost) / revenue : 0, recentSales, alerts: [] };
+      const salesTotalValue = Number(salesTotal[0]?.total ?? 0);
+      const expensesTotalValue = Number(expensesTotal[0]?.total ?? 0);
+      const contributionMargin = revenue > 0 ? (revenue - cost) / revenue : 0;
+      return { sales: salesTotalValue, clients: Number(clientsTotal[0]?.total ?? 0), stockCritical: Number(stockCritical[0]?.total ?? 0), expenses: expensesTotalValue, breakEvenRevenue: processamento_receitaEquilibrio(expensesTotalValue, contributionMargin), contributionMargin, recentSales, alerts: [] };
     }),
     sales: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
       const db = await getDb();
@@ -101,13 +104,13 @@ export const appRouter = router({
       return db.select({ product: products, lot: inventoryLots }).from(inventoryLots).innerJoin(products, eq(inventoryLots.productId, products.id)).where(and(eq(products.organizationId, input.organizationId), eq(inventoryLots.unitId, input.unitId))).orderBy(asc(products.name));
     }),
     clients: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
-      const db = await getDb();
+      const db = await getRequiredDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
       if (!db) return [];
       return db.select().from(clients).where(and(eq(clients.organizationId, input.organizationId), sql`(${clients.unitId} = ${input.unitId} OR ${clients.unitId} IS NULL)`)).orderBy(desc(clients.createdAt)).limit(100);
     }),
     clientInsights: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
-      const db = await getDb();
+      const db = await getRequiredDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
       if (!db) return [];
       const clientRows = await db.select().from(clients).where(and(eq(clients.organizationId, input.organizationId), sql`(${clients.unitId} = ${input.unitId} OR ${clients.unitId} IS NULL)`)).limit(200);
@@ -118,7 +121,7 @@ export const appRouter = router({
       return Promise.all(clientRows.map(async client => { const dates = byClient.get(client.id) ?? []; const averageIntervalDays = calcularIntervaloMedio(dates); const daysSinceLastPurchase = dates.length ? Math.floor((now - dates[dates.length - 1]!.getTime()) / 86400000) : null; const riskStatus = calcularStatusRisco(daysSinceLastPurchase, client.status); if (dates.length !== client.purchaseCount || (averageIntervalDays !== null && Math.abs(Number(client.averagePurchaseIntervalDays ?? 0) - averageIntervalDays) > 0.01) || client.status !== riskStatus) await db.update(clients).set({ purchaseCount: dates.length, averagePurchaseIntervalDays: averageIntervalDays === null ? null : averageIntervalDays.toFixed(2), status: riskStatus }).where(eq(clients.id, client.id)); return { ...client, purchaseCount: dates.length, averageIntervalDays, daysSinceLastPurchase, riskStatus }; }));
     }),
     followUps: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
-      const db = await getDb();
+      const db = await getRequiredDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
       if (!db) return [];
       return db.select({ followUp: clientFollowUps, clientName: clients.name, clientStatus: clients.status, lastPurchaseAt: clients.lastPurchaseAt }).from(clientFollowUps).innerJoin(clients, eq(clientFollowUps.clientId, clients.id)).where(and(eq(clientFollowUps.organizationId, input.organizationId), sql`(${clientFollowUps.unitId} = ${input.unitId} OR ${clientFollowUps.unitId} IS NULL)`)).orderBy(asc(clientFollowUps.nextActionAt)).limit(100);
@@ -154,17 +157,22 @@ export const appRouter = router({
       return db.select().from(purchaseItems).where(eq(purchaseItems.purchaseDocumentId, input.purchaseId)).orderBy(asc(purchaseItems.id));
     }),
     team: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
-      const db = await getDb();
+      const db = await getRequiredDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
       if (!db) return [];
       const { users } = await import("../drizzle/schema");
       const members = await db.select({ userId: memberships.userId, name: users.name, email: users.email, role: memberships.role, status: memberships.status }).from(memberships).innerJoin(users, eq(memberships.userId, users.id)).where(and(eq(memberships.organizationId, input.organizationId), sql`(${memberships.unitId} = ${input.unitId} OR ${memberships.unitId} IS NULL)`, eq(memberships.status, "active"))).orderBy(asc(users.name));
       const performance = await db.select({ sellerId: sales.sellerId, total: sql<string>`coalesce(sum(${sales.total}), 0)`, clientCount: sql<number>`count(distinct ${sales.clientId})` }).from(sales).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId), eq(sales.status, "paid"))).groupBy(sales.sellerId);
+      const clientSales = await db.select({ sellerId: sales.sellerId, clientId: sales.clientId }).from(sales).where(and(eq(sales.organizationId, input.organizationId), eq(sales.unitId, input.unitId), eq(sales.status, "paid"), sql`${sales.clientId} IS NOT NULL`));
+      const repeatBySeller = new Map<number, { total: number; repeat: number }>();
+      const clientsBySeller = new Map<number, Map<number, number>>();
+      for (const row of clientSales) { if (!row.clientId) continue; const byClient = clientsBySeller.get(row.sellerId) ?? new Map<number, number>(); byClient.set(row.clientId, (byClient.get(row.clientId) ?? 0) + 1); clientsBySeller.set(row.sellerId, byClient); }
+      clientsBySeller.forEach((byClient, sellerId) => { let repeat = 0; byClient.forEach(count => { if (count > 1) repeat += 1; }); repeatBySeller.set(sellerId, { total: byClient.size, repeat }); });
       const bySeller = new Map(performance.map(row => [row.sellerId, row]));
-      return members.map(member => ({ ...member, salesTotal: bySeller.get(member.userId)?.total ?? "0", externalClientCount: Number(bySeller.get(member.userId)?.clientCount ?? 0) }));
+      return members.map(member => { const performanceRow = bySeller.get(member.userId); const retention = repeatBySeller.get(member.userId); return { ...member, salesTotal: performanceRow?.total ?? "0", externalClientCount: Number(performanceRow?.clientCount ?? 0), retentionRate: retention && retention.total > 0 ? Math.round((retention.repeat / retention.total) * 100) : null }; });
     }),
     expenses: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
-      const db = await getDb();
+      const db = await getRequiredDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor"]);
       if (!db) return [];
       return db.select().from(expenses).where(and(eq(expenses.organizationId, input.organizationId), eq(expenses.unitId, input.unitId))).orderBy(desc(expenses.createdAt)).limit(100);
@@ -193,6 +201,27 @@ export const appRouter = router({
       if (!lot[0] || Number(lot[0].inventory_lots.quantity) < input.quantity) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Quantidade de perda maior que o saldo disponível" });
       await db.update(inventoryLots).set({ quantity: sql`${inventoryLots.quantity} - ${input.quantity}` }).where(and(eq(inventoryLots.id, input.lotId), gte(inventoryLots.quantity, input.quantity.toString())));
       await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "loss", "inventory_lot", input.lotId, { quantity: input.quantity, reason: input.reason });
+      return { success: true } as const;
+    }),
+    updateInventoryLot: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), lotId: z.number().int().positive(), quantity: z.number().finite().nonnegative(), averageCost: money, lotCode: z.string().max(80).optional(), expiresAt: z.coerce.date().nullable().optional() })).mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor", "atendente"]);
+      const rows = await db.select({ lot: inventoryLots, product: products }).from(inventoryLots).innerJoin(products, eq(inventoryLots.productId, products.id)).where(and(eq(inventoryLots.id, input.lotId), eq(inventoryLots.unitId, input.unitId), eq(products.organizationId, input.organizationId))).limit(1);
+      if (!rows[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Lote não encontrado" });
+      await db.update(inventoryLots).set({ quantity: input.quantity.toString(), averageCost: input.averageCost.toString(), lotCode: input.lotCode?.trim() || null, expiresAt: input.expiresAt ?? null }).where(eq(inventoryLots.id, input.lotId));
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "update", "inventory_lot", input.lotId, { quantity: input.quantity, averageCost: input.averageCost });
+      return { success: true } as const;
+    }),
+    deleteInventoryLot: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive(), lotId: z.number().int().positive() })).mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR" });
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor"]);
+      const lot = await db.select().from(inventoryLots).where(and(eq(inventoryLots.id, input.lotId), eq(inventoryLots.unitId, input.unitId))).limit(1);
+      if (!lot[0]) throw new TRPCError({ code: "NOT_FOUND", message: "Lote não encontrado" });
+      if (Number(lot[0].quantity) > 0) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Somente lotes sem saldo podem ser removidos" });
+      await db.delete(inventoryLots).where(and(eq(inventoryLots.id, input.lotId), eq(inventoryLots.unitId, input.unitId)));
+      await processamento_registrarAuditoria(db, ctx.user.id, input.organizationId, input.unitId, "delete", "inventory_lot", input.lotId);
       return { success: true } as const;
     }),
     createProduct: protectedProcedure.input(z.object({ organizationId: z.number().int().positive(), name: z.string().min(2).max(180), sku: z.string().min(1).max(64), category: z.string().max(100).optional(), salePrice: money, averageCost: money, minimumStock: z.number().finite().nonnegative(), volumePoints: z.number().finite().nonnegative().nullable().optional() })).mutation(async ({ input, ctx }) => {

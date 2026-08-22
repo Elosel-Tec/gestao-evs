@@ -2,6 +2,12 @@ export function processamento_margemContribuicao(receitaLiquida: number, custosV
   return Math.max(0, receitaLiquida - custosVariaveis);
 }
 
+export function processamento_receitaEquilibrio(custosFixos: number, margemContribuicao: number) {
+  if (custosFixos <= 0) return 0;
+  if (margemContribuicao <= 0) return null;
+  return custosFixos / margemContribuicao;
+}
+
 export function processamento_pontoEquilibrioVisitas(custosFixos: number, margemPorVisita: number) {
   if (custosFixos <= 0) return 0;
   if (margemPorVisita <= 0) return Number.POSITIVE_INFINITY;

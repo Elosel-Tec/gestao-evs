@@ -64,4 +64,22 @@ describe("procedures operacionais protegidos", () => {
     const result = await caller.workspace.createPurchaseDocument({ organizationId: 1, unitId: 1, supplierId: 5, fileName: "nota.xml", contentType: "application/xml", fileBase64: "a".repeat(24) });
     expect(result).toMatchObject({ id: 77, status: "review" });
   });
+
+  it("bloqueia entrada de lote sem membership autorizada", async () => {
+    vi.mocked(getDb).mockResolvedValue(processamento_dbComMembership(null));
+    const caller = appRouter.createCaller(processamento_ctx);
+    await expect(caller.workspace.receiveInventoryLot({ organizationId: 1, unitId: 1, productId: 2, quantity: 3, averageCost: 10 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("bloqueia registro de perda para papel insuficiente", async () => {
+    vi.mocked(getDb).mockResolvedValue(processamento_dbComMembership("consultor"));
+    const caller = appRouter.createCaller(processamento_ctx);
+    await expect(caller.workspace.recordInventoryLoss({ organizationId: 1, unitId: 1, lotId: 3, quantity: 1, reason: "Avaria" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("bloqueia atualização de produto para atendente", async () => {
+    vi.mocked(getDb).mockResolvedValue(processamento_dbComMembership("atendente"));
+    const caller = appRouter.createCaller(processamento_ctx);
+    await expect(caller.workspace.updateProduct({ organizationId: 1, productId: 2, name: "Produto atualizado", sku: "SKU-2", salePrice: 20, averageCost: 10, minimumStock: 2 })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
 });
