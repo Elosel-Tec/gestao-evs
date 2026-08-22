@@ -7,7 +7,7 @@ import { TRPCError } from "@trpc/server";
 import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { storagePut } from "./storage";
-import { clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, units } from "../drizzle/schema";
+import { auditLogs, clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, units } from "../drizzle/schema";
 import { processamento_papelPermitido, type EvsRole } from "../shared/access";
 import { processamento_alocarLotes } from "../shared/inventory";
 
@@ -209,6 +209,12 @@ export const appRouter = router({
       await processamento_verificarAcesso(db, ctx.user.id, rows[0].document.organizationId, rows[0].document.unitId, ["gestor", "atendente"]);
       await db.update(purchaseItems).set({ quantityConfirmed: input.quantityConfirmed.toString(), unitCostConfirmed: input.unitCostConfirmed.toString(), productId: input.productId ?? null, reviewed: "yes" }).where(eq(purchaseItems.id, input.purchaseItemId));
       return { success: true } as const;
+    }),
+    auditLogs: protectedProcedure.input(unitInput.extend({ action: z.string().optional(), entity: z.string().optional(), limit: z.number().int().min(1).max(100).default(50) })).query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) return [];
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
+      return db.select().from(auditLogs).where(and(eq(auditLogs.organizationId, input.organizationId), eq(auditLogs.unitId, input.unitId), input.action ? eq(auditLogs.action, input.action) : sql`1=1`, input.entity ? eq(auditLogs.entity, input.entity) : sql`1=1`)).orderBy(desc(auditLogs.createdAt)).limit(input.limit);
     }),
     exportReport: protectedProcedure.input(unitInput.extend({ report: z.enum(["sales", "clients", "expenses", "inventory"]) })).query(async ({ input, ctx }) => {
       const db = await getDb();
