@@ -1,33 +1,108 @@
-import { useAuth } from "@/_core/hooks/useAuth";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
-import { Streamdown } from 'streamdown';
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  Boxes,
+  CalendarDays,
+  CheckCircle2,
+  ChevronRight,
+  CircleAlert,
+  Clock3,
+  FileText,
+  Filter,
+  LayoutDashboard,
+  Plus,
+  Receipt,
+  Search,
+  ShoppingCart,
+  Sparkles,
+  Target,
+  TrendingUp,
+  Users,
+  WalletCards,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import { useLocation } from "wouter";
+import { toast } from "sonner";
 
-/**
- * All content in this page are only for example, replace with your own feature implementation
- * When building pages, remember your instructions in Frontend Workflow, Frontend Best Practices, Design Guide and Common Pitfalls
- */
-export default function Home() {
-  // The useAuth hook provides authentication state.
-  // To implement login/logout, call logout(), or start login from an event
-  // handler: onClick={() => startLogin()} (imported from "@/const"). Never call
-  // startLogin() during render (no href={startLogin()}) — it mints a one-time
-  // nonce cookie and must run only at the moment of navigation.
-  let { user, loading, error, isAuthenticated, logout } = useAuth();
+const currency = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 
-  // If theme is switchable in App.tsx, we can implement theme toggling like this:
-  // const { theme, toggleTheme } = useTheme();
+const menuLabels: Record<string, { title: string; eyebrow: string }> = {
+  "/": { title: "Visão geral", eyebrow: "Bom dia, Ana" },
+  "/vendas": { title: "Vendas", eyebrow: "Operação comercial" },
+  "/estoque": { title: "Estoque", eyebrow: "Controle de produtos" },
+  "/compras": { title: "Compras", eyebrow: "Entradas e fornecedores" },
+  "/clientes": { title: "Clientes", eyebrow: "Relacionamento e recorrência" },
+  "/equipe": { title: "Equipe", eyebrow: "Acompanhamento de afiliados" },
+  "/financeiro": { title: "Financeiro", eyebrow: "Resultado e caixa" },
+  "/relatorios": { title: "Relatórios", eyebrow: "Dados para decisão" },
+};
 
-  return (
-    <div className="min-h-screen flex flex-col">
-      <main>
-        {/* Example: lucide-react for icons */}
-        <Loader2 className="animate-spin" />
-        Example Page
-        {/* Example: Streamdown for markdown rendering */}
-        <Streamdown>Any **markdown** content</Streamdown>
-        <Button variant="default">Example Button</Button>
-      </main>
+const alerts = [
+  { icon: CircleAlert, tone: "amber", title: "3 produtos abaixo do mínimo", detail: "Chá Herbal e Fórmula 1 precisam de reposição.", action: "Revisar estoque" },
+  { icon: Clock3, tone: "blue", title: "8 clientes sem retorno", detail: "A última compra foi há mais de 14 dias.", action: "Abrir fila de retorno" },
+  { icon: FileText, tone: "violet", title: "2 notas aguardando conferência", detail: "Revise itens e custos antes de lançar.", action: "Conferir notas" },
+];
+
+const sales = [
+  { client: "Mariana Costa", item: "Fórmula 1 • Baunilha", value: 86.9, time: "09:42", status: "Pago" },
+  { client: "Rafael Nunes", item: "Chá + Aloe", value: 54.5, time: "09:18", status: "Pago" },
+  { client: "Beatriz Lima", item: "Programa 7 dias", value: 174.0, time: "08:56", status: "Pago" },
+  { client: "Lucas Alves", item: "Fórmula 1 • Chocolate", value: 86.9, time: "08:31", status: "Pago" },
+];
+
+const stock = [
+  { name: "Chá Herbal Concentrado", sku: "CHA-001", stock: 4, min: 8, state: "Crítico", color: "text-[#b35b48] bg-[#f8e7e1]" },
+  { name: "Fórmula 1 Baunilha", sku: "F1-VAN-02", stock: 11, min: 12, state: "Atenção", color: "text-[#a4762d] bg-[#f8efd9]" },
+  { name: "Aloe Concentrado", sku: "ALO-004", stock: 18, min: 10, state: "Saudável", color: "text-[#557d4d] bg-[#e7f1e2]" },
+];
+
+function MetricCard({ label, value, change, note, icon: Icon, positive = true }: { label: string; value: string; change: string; note: string; icon: typeof TrendingUp; positive?: boolean }) {
+  return <Card className="rounded-2xl border-[#e4e9df] bg-white shadow-[0_12px_35px_-24px_rgba(35,57,37,.35)]"><CardContent className="p-5"><div className="flex items-start justify-between"><div className="grid h-10 w-10 place-items-center rounded-xl bg-[#eef4e8] text-[#597b4b]"><Icon className="h-[18px] w-[18px]" /></div><span className={`inline-flex items-center gap-1 rounded-full px-2 py-1 text-[11px] font-semibold ${positive ? "bg-[#eaf4e5] text-[#5a824c]" : "bg-[#f9e9e5] text-[#aa5c4b]"}`}>{positive ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}{change}</span></div><p className="mt-5 text-xs font-medium text-[#819081]">{label}</p><p className="mt-1 font-display text-2xl font-semibold tracking-tight text-[#263629]">{value}</p><p className="mt-1 text-xs text-[#98a498]">{note}</p></CardContent></Card>;
+}
+
+function Overview() {
+  const [period, setPeriod] = useState("Este mês");
+  const [query, setQuery] = useState("");
+  const filteredSales = useMemo(() => sales.filter(item => `${item.client} ${item.item}`.toLowerCase().includes(query.toLowerCase())), [query]);
+  return <div className="mx-auto max-w-[1440px] space-y-7">
+    <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end"><div><p className="text-sm font-medium text-[#78916f]">Bom dia, Ana</p><h2 className="mt-1 font-display text-3xl font-semibold tracking-tight text-[#253427] md:text-4xl">Tudo sob controle?</h2><p className="mt-2 max-w-xl text-sm leading-6 text-[#7c8a7a]">Aqui está o que merece sua atenção no EVS Centro hoje.</p></div><div className="flex flex-wrap gap-2"><Button variant="outline" className="rounded-xl border-[#dfe7da] bg-white text-[#59705a]"><CalendarDays className="mr-2 h-4 w-4" />22 ago, 2026</Button><Button className="rounded-xl bg-[#2f5133] text-white shadow-[0_8px_18px_-10px_#2f5133] hover:bg-[#234027]"><Plus className="mr-2 h-4 w-4" />Nova venda</Button></div></div>
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"><MetricCard label="Vendas líquidas" value="R$ 18.420" change="12,8%" note="vs. período anterior" icon={ShoppingCart} /><MetricCard label="Margem de contribuição" value="42,5%" change="4,2%" note="margem média do mês" icon={TrendingUp} /><MetricCard label="Clientes ativos" value="86" change="8,4%" note="nos últimos 30 dias" icon={Users} /><MetricCard label="Caixa projetado" value="R$ 9.680" change="3,1%" note="saldo ao fim do mês" icon={WalletCards} positive={false} /></div>
+    <div className="grid gap-5 xl:grid-cols-[1.35fr_.65fr]">
+      <Card className="overflow-hidden rounded-2xl border-[#e4e9df] bg-white shadow-[0_15px_40px_-28px_rgba(35,57,37,.4)]"><CardHeader className="flex flex-row items-start justify-between space-y-0 border-b border-[#eff2ed] px-6 py-5"><div><CardTitle className="font-display text-lg text-[#2c3b2e]">Desempenho de vendas</CardTitle><p className="mt-1 text-xs text-[#8a9989]">Receita líquida e margem nos últimos 30 dias</p></div><div className="flex rounded-lg bg-[#f3f6f0] p-1">{["Hoje", "7 dias", "Este mês"].map(item => <button key={item} onClick={() => setPeriod(item)} className={`rounded-md px-3 py-1.5 text-[11px] font-semibold transition ${period === item ? "bg-white text-[#3d613e] shadow-sm" : "text-[#8b9a89]"}`}>{item}</button>)}</div></CardHeader><CardContent className="p-6"><div className="flex items-end justify-between"><div><p className="text-xs text-[#93a093]">Receita no período</p><p className="mt-1 font-display text-3xl font-semibold tracking-tight text-[#263629]">R$ 18.420,00</p></div><div className="text-right"><p className="text-xs text-[#93a093]">Meta mensal</p><p className="mt-1 text-sm font-semibold text-[#52734d]">73,6%</p></div></div><div className="relative mt-8 h-48 overflow-hidden rounded-xl bg-[#f8faf6] px-3 pt-5"><div className="absolute inset-x-3 top-8 border-t border-dashed border-[#dfe8db]" /><div className="absolute inset-x-3 top-20 border-t border-dashed border-[#dfe8db]" /><div className="absolute inset-x-3 top-32 border-t border-dashed border-[#dfe8db]" /><svg className="absolute inset-0 h-full w-full" viewBox="0 0 760 200" preserveAspectRatio="none"><defs><linearGradient id="salesFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#a8c48f" stopOpacity=".45" /><stop offset="100%" stopColor="#a8c48f" stopOpacity="0" /></linearGradient></defs><path d="M0 166 C70 158 80 125 145 137 S225 155 285 106 S365 124 425 89 S525 105 580 62 S675 80 760 35 L760 200 L0 200 Z" fill="url(#salesFill)" /><path d="M0 166 C70 158 80 125 145 137 S225 155 285 106 S365 124 425 89 S525 105 580 62 S675 80 760 35" fill="none" stroke="#668b58" strokeWidth="3" strokeLinecap="round" /></svg><div className="absolute inset-x-3 bottom-2 flex justify-between text-[10px] text-[#9aaa98]"><span>01 ago</span><span>07 ago</span><span>14 ago</span><span>21 ago</span><span>Hoje</span></div></div><div className="mt-5 grid grid-cols-3 gap-3"><div className="rounded-xl bg-[#f8faf6] p-3"><p className="text-[10px] uppercase tracking-wider text-[#97a497]">Ticket médio</p><p className="mt-1 text-sm font-semibold text-[#415942]">R$ 48,12</p></div><div className="rounded-xl bg-[#f8faf6] p-3"><p className="text-[10px] uppercase tracking-wider text-[#97a497]">Visitas</p><p className="mt-1 text-sm font-semibold text-[#415942]">382</p></div><div className="rounded-xl bg-[#f8faf6] p-3"><p className="text-[10px] uppercase tracking-wider text-[#97a497]">Break-even</p><p className="mt-1 text-sm font-semibold text-[#415942]">78,4%</p></div></div></CardContent></Card>
+      <Card className="rounded-2xl border-[#e4e9df] bg-[#2f5133] text-white shadow-[0_15px_40px_-20px_rgba(47,81,51,.45)]"><CardContent className="flex h-full flex-col p-6"><div className="flex items-start justify-between"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#bdd1ad]">Saúde do negócio</p><h3 className="mt-3 font-display text-2xl font-semibold tracking-tight">A 55 visitas do equilíbrio</h3></div><div className="grid h-10 w-10 place-items-center rounded-xl bg-white/10"><Target className="h-5 w-5 text-[#cee0ba]" /></div></div><p className="mt-4 text-sm leading-6 text-[#cbd9c8]">Sua operação está próxima da meta mensal. O ritmo atual indica uma cobertura saudável dos custos fixos.</p><div className="mt-7"><div className="flex justify-between text-xs text-[#cbd9c8]"><span>612 de 667 visitas</span><span>91,8%</span></div><div className="mt-2 h-2 rounded-full bg-white/15"><div className="h-2 w-[91.8%] rounded-full bg-[#b8d391]" /></div></div><div className="mt-auto grid grid-cols-2 gap-3 pt-8"><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[10px] uppercase tracking-wider text-[#b4c8b2]">Margem média</p><p className="mt-1 text-lg font-semibold">R$ 11,80</p></div><div className="rounded-xl border border-white/10 bg-white/5 p-3"><p className="text-[10px] uppercase tracking-wider text-[#b4c8b2]">Meta diária</p><p className="mt-1 text-lg font-semibold">33 visitas</p></div></div></CardContent></Card>
     </div>
-  );
+    <div className="grid gap-5 xl:grid-cols-[1.15fr_.85fr]">
+      <Card className="rounded-2xl border-[#e4e9df] bg-white shadow-[0_12px_35px_-24px_rgba(35,57,37,.35)]"><CardHeader className="flex flex-row items-center justify-between space-y-0 px-6 py-5"><div><CardTitle className="font-display text-lg text-[#2c3b2e]">Alertas que pedem ação</CardTitle><p className="mt-1 text-xs text-[#8a9989]">Pendências prioritárias para hoje</p></div><Badge className="rounded-full bg-[#f8e7e1] text-[#a55c4c] hover:bg-[#f8e7e1]">3 pendentes</Badge></CardHeader><CardContent className="space-y-3 px-6 pb-6">{alerts.map(alert => <div key={alert.title} className="group flex items-center gap-4 rounded-xl border border-[#edf1eb] p-3.5 transition hover:border-[#d8e5d1] hover:bg-[#fbfcfa]"><div className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${alert.tone === "amber" ? "bg-[#fbf1dd] text-[#ad7d32]" : alert.tone === "blue" ? "bg-[#e8f0f6] text-[#64839b]" : "bg-[#eee9f8] text-[#7b6b9f]"}`}><alert.icon className="h-[18px] w-[18px]" /></div><div className="min-w-0 flex-1"><p className="text-sm font-semibold text-[#405040]">{alert.title}</p><p className="mt-0.5 truncate text-xs text-[#8a9989]">{alert.detail}</p></div><button className="flex shrink-0 items-center gap-1 text-xs font-semibold text-[#60825a] opacity-70 transition group-hover:opacity-100">{alert.action}<ChevronRight className="h-3.5 w-3.5" /></button></div>)}</CardContent></Card>
+      <Card className="rounded-2xl border-[#e4e9df] bg-white shadow-[0_12px_35px_-24px_rgba(35,57,37,.35)]"><CardHeader className="flex flex-row items-center justify-between space-y-0 px-6 py-5"><div><CardTitle className="font-display text-lg text-[#2c3b2e]">Estoque crítico</CardTitle><p className="mt-1 text-xs text-[#8a9989]">Produtos que merecem atenção</p></div><Button variant="ghost" className="h-8 rounded-lg px-2 text-xs text-[#688663]">Ver estoque <ChevronRight className="ml-1 h-3.5 w-3.5" /></Button></CardHeader><CardContent className="space-y-2 px-6 pb-6">{stock.map(item => <div key={item.sku} className="flex items-center gap-3 rounded-xl p-2.5 transition hover:bg-[#f8faf6]"><div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[#f1f4ee] text-[#789572]"><Boxes className="h-4 w-4" /></div><div className="min-w-0 flex-1"><p className="truncate text-sm font-semibold text-[#4a5949]">{item.name}</p><p className="text-[11px] text-[#9aa798]">{item.stock} un. disponíveis • mín. {item.min}</p></div><span className={`rounded-full px-2 py-1 text-[10px] font-semibold ${item.color}`}>{item.state}</span></div>)}</CardContent></Card>
+    </div>
+    <Card className="rounded-2xl border-[#e4e9df] bg-white shadow-[0_12px_35px_-24px_rgba(35,57,37,.35)]"><CardHeader className="flex flex-col gap-4 px-6 py-5 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle className="font-display text-lg text-[#2c3b2e]">Últimas vendas</CardTitle><p className="mt-1 text-xs text-[#8a9989]">Movimentações registradas hoje</p></div><div className="flex gap-2"><div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-[#a0ada0]" /><Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar venda" className="h-9 w-48 rounded-lg border-[#e3e9df] pl-9 text-xs" /></div><Button variant="outline" size="icon" className="h-9 w-9 rounded-lg border-[#e3e9df] text-[#738473]"><Filter className="h-4 w-4" /></Button></div></CardHeader><CardContent className="px-0 pb-0"><div className="hidden grid-cols-[1.3fr_1.4fr_.55fr_.55fr_.5fr] border-y border-[#eff2ed] px-6 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-[#9aa798] md:grid"><span>Cliente</span><span>Produto</span><span>Valor</span><span>Hora</span><span>Status</span></div>{filteredSales.map(item => <div key={`${item.client}-${item.time}`} className="grid grid-cols-2 gap-2 border-b border-[#f0f3ee] px-6 py-4 last:border-0 md:grid-cols-[1.3fr_1.4fr_.55fr_.55fr_.5fr] md:items-center md:gap-0"><div><p className="text-sm font-semibold text-[#465546]">{item.client}</p><p className="mt-0.5 text-xs text-[#9aa798] md:hidden">{item.item}</p></div><p className="hidden text-sm text-[#718071] md:block">{item.item}</p><p className="text-right text-sm font-semibold text-[#3e5b40] md:text-left">{currency.format(item.value)}</p><p className="text-right text-xs text-[#9aa798] md:text-left">{item.time}</p><div className="col-span-2 mt-1 md:col-span-1 md:mt-0"><Badge className="rounded-full bg-[#eaf4e5] text-[10px] font-semibold text-[#5c8453] hover:bg-[#eaf4e5]">{item.status}</Badge></div></div>)}{filteredSales.length === 0 && <div className="p-8 text-center text-sm text-[#8a9989]">Nenhuma venda encontrada.</div>}</CardContent></Card>
+  </div>;
+}
+
+const moduleData: Record<string, { kpis: [string, string, string][]; columns: string[]; rows: string[][]; primary: string; helper: string }> = {
+  "/vendas": { kpis: [["Vendas hoje", "R$ 1.240", "+12,8%"], ["Ticket médio", "R$ 48,12", "+4,2%"], ["Visitas", "26", "+8,4%"]], columns: ["Cliente", "Itens", "Valor", "Pagamento", "Status"], rows: [["Mariana Costa", "Fórmula 1 + Chá", "R$ 86,90", "Pix", "Pago"], ["Rafael Nunes", "Chá + Aloe", "R$ 54,50", "Cartão", "Pago"], ["Beatriz Lima", "Programa 7 dias", "R$ 174,00", "Pix", "Pago"], ["Lucas Alves", "Fórmula 1", "R$ 86,90", "Cartão", "Pago"]], primary: "Nova venda", helper: "Registre vendas, atualize estoque e acompanhe a margem por atendimento." },
+  "/estoque": { kpis: [["Itens cadastrados", "42", ""], ["Estoque crítico", "3", "Atenção"], ["Valor em estoque", "R$ 8.420", "+6,1%"]], columns: ["Produto", "Saldo", "Mínimo", "Validade", "Status"], rows: [["Chá Herbal Concentrado", "4 un.", "8 un.", "09/26", "Crítico"], ["Fórmula 1 Baunilha", "11 un.", "12 un.", "11/26", "Atenção"], ["Aloe Concentrado", "18 un.", "10 un.", "02/27", "Saudável"], ["Copo 300 ml", "80 un.", "50 un.", "—", "Saudável"]], primary: "Ajustar estoque", helper: "Acompanhe lotes, validade, custo médio e movimentações auditáveis." },
+  "/compras": { kpis: [["Entradas no mês", "R$ 6.820", "+9,4%"], ["Aguardando revisão", "2", "Pendente"], ["Fornecedores", "6", ""]], columns: ["Fornecedor", "Documento", "Itens", "Total", "Status"], rows: [["Herbalife Brasil", "NF 004821", "8 itens", "R$ 1.240,00", "Conferir"], ["Herbalife Brasil", "NF 004790", "5 itens", "R$ 860,00", "Conferir"], ["Fornecedor local", "NF 001842", "3 itens", "R$ 320,00", "Aprovada"], ["Embalagens Sul", "NF 001810", "2 itens", "R$ 190,00", "Aprovada"]], primary: "Fotografar nota", helper: "A aprovação humana é obrigatória antes de atualizar o estoque." },
+  "/clientes": { kpis: [["Clientes ativos", "86", "+8,4%"], ["Em risco", "12", "Atenção"], ["Retenção 30d", "68%", "+5,1%"]], columns: ["Cliente", "Última compra", "Frequência", "Valor", "Status"], rows: [["Mariana Costa", "Hoje", "4 visitas/mês", "R$ 640", "Ativo"], ["Rafael Nunes", "Hoje", "2 visitas/mês", "R$ 220", "Ativo"], ["Maria Souza", "há 16 dias", "3 visitas/mês", "R$ 480", "Em risco"], ["Carlos Lima", "há 45 dias", "1 visita/mês", "R$ 96", "Inativo"]], primary: "Novo cliente", helper: "Separe clientes externos, membros de consumo, afiliados e leads." },
+  "/equipe": { kpis: [["Membros cadastrados", "24", ""], ["Ativos", "14", "+16,7%"], ["Com venda externa", "9", "Saudável"]], columns: ["Membro", "Clientes externos", "Vendas", "Retenção", "Status"], rows: [["Ana Martins", "18", "R$ 2.480", "82%", "Ativa"], ["Bruno Alves", "5", "R$ 640", "40%", "Acompanhar"], ["Carla Nunes", "0", "R$ 0", "—", "Treinamento"], ["Diego Reis", "9", "R$ 1.120", "71%", "Ativo"]], primary: "Adicionar membro", helper: "Acompanhe desenvolvimento, clientes e vendas externas sem converter pontos em renda." },
+  "/financeiro": { kpis: [["Receita líquida", "R$ 18.420", "+12,8%"], ["Margem", "42,5%", "+4,2%"], ["Resultado", "R$ 1.820", "Positivo"]], columns: ["Categoria", "Descrição", "Vencimento", "Valor", "Status"], rows: [["Despesa fixa", "Aluguel EVS", "05/09/26", "R$ 2.800", "Programada"], ["Despesa variável", "Compra de produtos", "Hoje", "R$ 1.240", "Paga"], ["Marketing", "Campanha local", "12/09/26", "R$ 420", "Programada"], ["Pró-labore", "Gestor", "30/08/26", "R$ 2.400", "Programada"]], primary: "Lançar despesa", helper: "Separe resultado do EVS, negócio individual e remuneração da organização." },
+  "/relatorios": { kpis: [["Relatórios prontos", "12", ""], ["Última atualização", "Hoje, 09:52", "Atualizado"], ["Exportações", "8", "Este mês"]], columns: ["Relatório", "Período", "Filtros", "Atualizado", "Ação"], rows: [["Vendas e margem", "Agosto/26", "Unidade", "Hoje, 09:52", "Exportar"], ["Estoque e validade", "Agosto/26", "Todos", "Hoje, 09:48", "Exportar"], ["Clientes e retenção", "Últimos 90d", "Ativos", "Hoje, 09:40", "Exportar"], ["Performance da equipe", "Agosto/26", "Externa", "Ontem, 18:20", "Exportar"]], primary: "Criar relatório", helper: "Filtre vendas, estoque, clientes, compras, caixa e equipe com rastreabilidade." },
+};
+
+function ModulePage({ path }: { path: string }) {
+  const info = menuLabels[path] ?? menuLabels["/"];
+  const data = moduleData[path] ?? moduleData["/vendas"];
+  const [search, setSearch] = useState("");
+  const filtered = data.rows.filter(row => row.join(" ").toLowerCase().includes(search.toLowerCase()));
+  const runAction = () => toast.success(`${data.primary} iniciado`, { description: path === "/compras" ? "A etapa de conferência humana continua obrigatória." : "A ação foi adicionada à sua fila." });
+  return <div className="mx-auto max-w-[1440px] space-y-6"><div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-end"><div><p className="text-sm font-medium text-[#78916f]">{info.eyebrow}</p><h2 className="mt-1 font-display text-3xl font-semibold tracking-tight text-[#253427]">{info.title}</h2><p className="mt-2 text-sm text-[#7c8a7a]">{data.helper}</p></div><Button onClick={runAction} className="w-fit rounded-xl bg-[#2f5133] text-white hover:bg-[#234027]"><Plus className="mr-2 h-4 w-4" />{data.primary}</Button></div><div className="grid gap-4 sm:grid-cols-3">{data.kpis.map(([label, value, change]) => <Card key={label} className="rounded-2xl border-[#e4e9df] bg-white shadow-[0_12px_35px_-24px_rgba(35,57,37,.35)]"><CardContent className="p-5"><p className="text-xs text-[#829082]">{label}</p><p className="mt-2 font-display text-2xl font-semibold tracking-tight text-[#263629]">{value}</p>{change && <p className="mt-1 text-xs font-semibold text-[#6a8b5c]">{change}</p>}</CardContent></Card>)}</div><Card className="overflow-hidden rounded-2xl border-[#e4e9df] bg-white shadow-[0_12px_35px_-24px_rgba(35,57,37,.35)]"><CardHeader className="flex flex-col gap-3 px-6 py-5 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle className="font-display text-lg text-[#2c3b2e]">Registros recentes</CardTitle><p className="mt-1 text-xs text-[#8a9989]">Dados demonstrativos do ambiente inicial</p></div><div className="flex gap-2"><div className="relative"><Search className="absolute left-3 top-2.5 h-4 w-4 text-[#a0ada0]" /><Input value={search} onChange={event => setSearch(event.target.value)} placeholder="Buscar registro" className="h-9 w-48 rounded-lg border-[#e3e9df] pl-9 text-xs" /></div><Button variant="outline" size="icon" className="h-9 w-9 rounded-lg border-[#e3e9df] text-[#738473]"><Filter className="h-4 w-4" /></Button></div></CardHeader><CardContent className="px-0 pb-0"><div className="hidden grid-cols-5 border-y border-[#eff2ed] px-6 py-3 text-[10px] font-bold uppercase tracking-[0.12em] text-[#9aa798] md:grid">{data.columns.map(column => <span key={column}>{column}</span>)}</div>{filtered.map((row, index) => <div key={`${row[0]}-${index}`} className="grid grid-cols-2 gap-2 border-b border-[#f0f3ee] px-6 py-4 last:border-0 md:grid-cols-5 md:items-center md:gap-0">{row.map((cell, cellIndex) => <div key={`${cell}-${cellIndex}`} className={`${cellIndex > 1 ? "text-right md:text-left" : ""} ${cellIndex === row.length - 1 ? "col-span-2 mt-1 md:col-span-1 md:mt-0" : ""}`}><span className="mr-2 text-[10px] uppercase text-[#a0ada0] md:hidden">{data.columns[cellIndex]}</span><span className={`${cellIndex === 0 ? "font-semibold text-[#465546]" : "text-[#718071]"} text-sm`}>{cellIndex === row.length - 1 ? <Badge className={`rounded-full text-[10px] ${cell.toLowerCase().includes("crítico") || cell.toLowerCase().includes("risco") || cell.toLowerCase().includes("conferir") ? "bg-[#f8e7e1] text-[#a55c4c] hover:bg-[#f8e7e1]" : "bg-[#eaf4e5] text-[#5c8453] hover:bg-[#eaf4e5]"}`}>{cell}</Badge> : cell}</span></div>)}</div>)}{filtered.length === 0 && <div className="p-10 text-center text-sm text-[#8a9989]">Nenhum registro encontrado.</div>}</CardContent></Card></div>;
+}
+
+export default function Home() {
+  const [location] = useLocation();
+  return location === "/" ? <Overview /> : <ModulePage path={location} />;
 }

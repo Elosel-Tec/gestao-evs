@@ -1,0 +1,30 @@
+# Project TODO
+
+- [x] Configurar shell da plataforma com DashboardLayout, navegação responsiva e identidade visual elegante/refinada
+- [ ] Implementar autenticação e acesso por organização/unidade
+- [ ] Implementar permissões para gestor, atendente, distribuidor e consultor
+- [x] Modelar organizações, unidades, usuários, papéis e auditoria
+- [x] Implementar dashboard operacional com vendas, margem de contribuição, clientes ativos, caixa projetado, estoque crítico e alertas acionáveis (interface inicial)
+- [x] Implementar cadastro de produtos, fornecedores, lotes e validades (modelo inicial)
+- [ ] Implementar estoque mínimo, custo médio, movimentações auditáveis e perdas
+- [ ] Implementar PDV com itens, descontos, formas de pagamento e cliente
+- [ ] Atualizar estoque automaticamente após confirmação de venda
+- [ ] Implementar gestão de compras com conferência humana de itens, custos e quantidades
+- [ ] Impedir aprovação de compra sem conferência humana prévia
+- [x] Implementar CRM com categorias cliente externo, membro de consumo, afiliado e lead (interface inicial)
+- [ ] Implementar acompanhamento de última compra, recorrência, status ativo/inativo e retornos
+- [x] Implementar financeiro básico com despesas, fluxo de caixa, margem, ponto de equilíbrio e distância para meta mensal (interface inicial)
+- [x] Implementar gestão inicial de equipe com afiliados, treinamentos, clientes externos, vendas externas e retenção (interface inicial)
+- [x] Manter pontos de volume separados e impedir conversão automática em renda
+- [ ] Implementar relatórios filtráveis de vendas, estoque, clientes, compras, caixa e equipe
+- [ ] Implementar exportação de relatórios e trilha de auditoria
+- [x] Criar testes Vitest para regras financeiras e pontos de volume
+- [x] Verificar responsividade desktop/tablet/mobile e estados de loading, vazio, erro e sucesso
+- [x] Executar check, testes e revisão visual antes da entrega
+- [x] Validar responsividade real em mobile e tablet com screenshots/evidência dos principais fluxos
+- [x] Implementar e revisar estados explícitos de loading, vazio, erro e sucesso nas telas principais (shell e tabelas iniciais)
+- [ ] Implementar procedures tRPC, helpers de banco e queries reais para dashboard, CRM, financeiro e equipe, removendo dados mockados de Home.tsx
+- [ ] Criar CRUD funcional de produtos, fornecedores, lotes e validades com persistência e telas de cadastro/edição
+- [ ] Conectar clientes, vendas, despesas e equipe ao banco para calcular métricas reais de CRM, caixa, margem, break-even e retenção
+- [ ] Validar responsividade também em viewport tablet e registrar evidência dos fluxos principais
+- [ ] Adicionar estados explícitos de loading, vazio, erro e sucesso em todas as telas principais
