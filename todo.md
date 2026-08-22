@@ -36,5 +36,5 @@
 - [ ] Adicionar testes de procedures reais para createSale, createPurchaseDocument, reviewPurchaseItem e approvePurchase
 - [ ] Implementar cálculo persistido de recorrência, intervalo entre compras e status em risco/inativo
 - [ ] Implementar fluxo persistido de retornos/follow-up com última interação e próxima ação
-- [ ] Implementar consulta de auditoria na interface com filtros por entidade, ação e data
+- [x] Implementar consulta de auditoria na interface com filtros por entidade, ação e data
 - [ ] Ampliar exportação CSV para estoque, clientes, compras, caixa e equipe
