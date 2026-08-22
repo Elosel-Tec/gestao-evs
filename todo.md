@@ -8,6 +8,7 @@
 - [x] Implementar cadastro de produtos, fornecedores, lotes e validades (modelo inicial)
 - [ ] Implementar estoque mínimo, custo médio, movimentações auditáveis e perdas
 - [ ] Implementar PDV com itens, descontos, formas de pagamento e cliente
+- [ ] Implementar no PDV seleção real de cliente, desconto e múltiplos itens na UI, sem depender de IDs manuais
 - [x] Atualizar estoque automaticamente após confirmação de venda
 - [ ] Implementar gestão de compras com conferência humana de itens, custos e quantidades
 - [x] Impedir aprovação de compra sem conferência humana prévia (procedimento tRPC implementado)
@@ -32,3 +33,4 @@
 - [ ] Adicionar autorização por papel no backend e refletir restrições na UI
 - [ ] Modelar itens de compra e criar fluxo explícito de conferência humana antes da aprovação final
 - [ ] Adicionar testes Vitest de acesso negado, restrições por papel e aprovação sem revisão
+- [ ] Adicionar testes de procedures reais para createSale, createPurchaseDocument, reviewPurchaseItem e approvePurchase

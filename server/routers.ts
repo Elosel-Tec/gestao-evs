@@ -128,7 +128,7 @@ export const appRouter = router({
         for (const item of input.items) {
           const product = await tx.select().from(products).where(eq(products.id, item.productId)).limit(1);
           const lot = await tx.select().from(inventoryLots).where(and(eq(inventoryLots.unitId, input.unitId), eq(inventoryLots.productId, item.productId), gt(inventoryLots.quantity, "0"))).orderBy(asc(inventoryLots.expiresAt)).limit(1);
-          if (!product[0] || !lot[0] || Number(lot[0].quantity) < item.quantity) throw new Error("Estoque insuficiente para um dos itens");
+          if (!product[0] || !lot[0]) throw new TRPCError({ code: "PRECONDITION_FAILED", message: "Produto sem estoque disponível" });
           subtotal += item.quantity * item.unitPrice;
           costRows.push({ productId: item.productId, quantity: item.quantity, unitPrice: item.unitPrice, unitCost: Number(lot[0].averageCost) });
         }
