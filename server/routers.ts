@@ -8,6 +8,7 @@ import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
 import { storagePut } from "./storage";
 import { clients, expenses, inventoryLots, memberships, products, purchaseDocuments, purchaseItems, saleItems, sales, units } from "../drizzle/schema";
+import { processamento_papelPermitido, type EvsRole } from "../shared/access";
 
 const unitInput = z.object({ organizationId: z.number().int().positive(), unitId: z.number().int().positive() });
 const money = z.number().finite().nonnegative();
@@ -18,12 +19,12 @@ async function processamento_registrarAuditoria(db: Awaited<ReturnType<typeof ge
   await db.insert(auditLogs).values({ organizationId, unitId, userId, action, entity, entityId, metadata: metadata ? JSON.stringify(metadata) : null });
 }
 
-async function processamento_verificarAcesso(db: Awaited<ReturnType<typeof getDb>>, userId: number, organizationId: number, unitId: number | null, allowedRoles?: Array<"gestor" | "atendente" | "distribuidor" | "consultor">) {
+async function processamento_verificarAcesso(db: Awaited<ReturnType<typeof getDb>>, userId: number, organizationId: number, unitId: number | null, allowedRoles?: EvsRole[]) {
   if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "Banco de dados indisponível" });
   const rows = await db.select({ role: memberships.role, unitId: memberships.unitId }).from(memberships).where(and(eq(memberships.userId, userId), eq(memberships.organizationId, organizationId), eq(memberships.status, "active")));
   const membership = rows.find(row => unitId === null || row.unitId === null || row.unitId === unitId);
   if (!membership) throw new TRPCError({ code: "FORBIDDEN", message: "Usuário sem acesso a esta organização/unidade" });
-  if (allowedRoles && !allowedRoles.includes(membership.role)) throw new TRPCError({ code: "FORBIDDEN", message: "Permissão insuficiente para esta ação" });
+  if (!processamento_papelPermitido(membership.role, allowedRoles)) throw new TRPCError({ code: "FORBIDDEN", message: "Permissão insuficiente para esta ação" });
   return membership;
 }
 
