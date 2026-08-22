@@ -69,6 +69,13 @@ export const appRouter = router({
       if (!db) return [];
       return db.select().from(purchaseDocuments).where(and(eq(purchaseDocuments.organizationId, input.organizationId), eq(purchaseDocuments.unitId, input.unitId))).orderBy(desc(purchaseDocuments.createdAt)).limit(100);
     }),
+    team: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
+      const db = await getDb();
+      await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
+      if (!db) return [];
+      const { users } = await import("../drizzle/schema");
+      return db.select({ userId: memberships.userId, name: users.name, email: users.email, role: memberships.role, status: memberships.status }).from(memberships).innerJoin(users, eq(memberships.userId, users.id)).where(and(eq(memberships.organizationId, input.organizationId), sql`(${memberships.unitId} = ${input.unitId} OR ${memberships.unitId} IS NULL)`, eq(memberships.status, "active"))).orderBy(asc(users.name));
+    }),
     expenses: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
       const db = await getDb();
       await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId, ["gestor"]);
