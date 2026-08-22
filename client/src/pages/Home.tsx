@@ -113,10 +113,11 @@ function ModulePage({ path }: { path: string }) {
   const [salePrice, setSalePrice] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("pix");
   const invoiceInputRef = useRef<HTMLInputElement>(null);
-  const createProduct = trpc.workspace.createProduct.useMutation({ onSuccess: () => { toast.success("Produto cadastrado"); setFormOpen(false); setName(""); setSku(""); } });
-  const createClient = trpc.workspace.createClient.useMutation({ onSuccess: () => { toast.success("Cliente cadastrado"); setFormOpen(false); setName(""); } });
+  const utils = trpc.useUtils();
+  const createProduct = trpc.workspace.createProduct.useMutation({ onSuccess: async () => { await utils.workspace.products.invalidate(); await utils.workspace.summary.invalidate(); toast.success("Produto cadastrado"); setFormOpen(false); setName(""); setSku(""); } });
+  const createClient = trpc.workspace.createClient.useMutation({ onSuccess: async () => { await utils.workspace.clients.invalidate(); await utils.workspace.summary.invalidate(); toast.success("Cliente cadastrado"); setFormOpen(false); setName(""); } });
   const createPurchaseDocument = trpc.workspace.createPurchaseDocument.useMutation({ onSuccess: () => toast.success("Nota recebida para conferência", { description: "Nenhum item foi lançado no estoque automaticamente." }), onError: error => toast.error("Não foi possível enviar a nota", { description: error.message }) });
-  const createSale = trpc.workspace.createSale.useMutation({ onSuccess: () => { toast.success("Venda registrada"); setFormOpen(false); setSaleProductId(""); }, onError: error => toast.error("Não foi possível registrar a venda", { description: error.message }) });
+  const createSale = trpc.workspace.createSale.useMutation({ onSuccess: async () => { await utils.workspace.summary.invalidate(); await utils.workspace.products.invalidate(); toast.success("Venda registrada"); setFormOpen(false); setSaleProductId(""); }, onError: error => toast.error("Não foi possível registrar a venda", { description: error.message }) });
   const productsQuery = trpc.workspace.products.useQuery({ organizationId: 1, unitId: 1 }, { enabled: path === "/estoque" || path === "/vendas", retry: false });
   const clientsQuery = trpc.workspace.clients.useQuery({ organizationId: 1, unitId: 1 }, { enabled: path === "/clientes", retry: false });
   const purchasesQuery = trpc.workspace.purchases.useQuery({ organizationId: 1, unitId: 1 }, { enabled: path === "/compras", retry: false });
