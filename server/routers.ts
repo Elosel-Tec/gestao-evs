@@ -39,6 +39,11 @@ export const appRouter = router({
     }),
   }),
   workspace: router({
+    access: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
+      const db = await getDb();
+      const membership = await processamento_verificarAcesso(db, ctx.user.id, input.organizationId, input.unitId);
+      return { role: membership.role, unitId: membership.unitId, organizationId: input.organizationId };
+    }),
     summary: protectedProcedure.input(unitInput).query(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) return { sales: 0, clients: 0, stockCritical: 0, expenses: 0, recentSales: [], alerts: [] };

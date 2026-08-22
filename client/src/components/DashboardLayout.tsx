@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/sidebar";
 import { startLogin } from "@/const";
 import { useAuth } from "@/_core/hooks/useAuth";
+import { trpc } from "@/lib/trpc";
 import { useIsMobile } from "@/hooks/useMobile";
 import {
   BarChart3,
@@ -95,6 +96,8 @@ type DashboardLayoutContentProps = { children: React.ReactNode; setSidebarWidth:
 
 function DashboardLayoutContent({ children, setSidebarWidth }: DashboardLayoutContentProps) {
   const { user, logout } = useAuth();
+  const accessQuery = trpc.workspace.access.useQuery({ organizationId: 1, unitId: 1 }, { retry: false });
+  const roleLabel = accessQuery.data?.role ? accessQuery.data.role.charAt(0).toUpperCase() + accessQuery.data.role.slice(1) : "Gestor";
   const [location, setLocation] = useLocation();
   const { state, toggleSidebar } = useSidebar();
   const isCollapsed = state === "collapsed";
@@ -148,7 +151,7 @@ function DashboardLayoutContent({ children, setSidebarWidth }: DashboardLayoutCo
           </SidebarContent>
           <SidebarFooter className="border-t border-[#e8eee2] p-3">
             <DropdownMenu>
-              <DropdownMenuTrigger asChild><button className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-[#f0f4ec] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9ab780]"><Avatar className="h-9 w-9 border border-[#d9e6cf]"><AvatarFallback className="bg-[#e8f0de] text-xs font-semibold text-[#55763b]">{user?.name?.charAt(0).toUpperCase() ?? "G"}</AvatarFallback></Avatar><div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden"><p className="truncate text-sm font-semibold text-[#354338]">{user?.name || "Gestor"}</p><p className="truncate text-xs text-[#8a9988]">Gestor • EVS Centro</p></div><ChevronDown className="h-4 w-4 text-[#9aa898] group-data-[collapsible=icon]:hidden" /></button></DropdownMenuTrigger>
+              <DropdownMenuTrigger asChild><button className="flex w-full items-center gap-3 rounded-xl p-2 text-left transition hover:bg-[#f0f4ec] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#9ab780]"><Avatar className="h-9 w-9 border border-[#d9e6cf]"><AvatarFallback className="bg-[#e8f0de] text-xs font-semibold text-[#55763b]">{user?.name?.charAt(0).toUpperCase() ?? "G"}</AvatarFallback></Avatar><div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden"><p className="truncate text-sm font-semibold text-[#354338]">{user?.name || "Gestor"}</p><p className="truncate text-xs text-[#8a9988]">{roleLabel} • EVS Centro</p></div><ChevronDown className="h-4 w-4 text-[#9aa898] group-data-[collapsible=icon]:hidden" /></button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52 rounded-xl border-[#e2e8dc]"><DropdownMenuItem onClick={logout} className="cursor-pointer text-[#a34e4e] focus:text-[#a34e4e]"><LogOut className="mr-2 h-4 w-4" />Sair do painel</DropdownMenuItem></DropdownMenuContent>
             </DropdownMenu>
           </SidebarFooter>
